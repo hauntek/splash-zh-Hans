@@ -15,6 +15,9 @@ enum L10n {
 
     static var isChinese: Bool { language != english }
 
+    /// 数字所用的 locale：中文用万、亿作数量级，英文用 K、M。
+    static var numberLocale: Locale { Locale(identifier: isChinese ? "zh_CN" : "en_US") }
+
     /// 把英文原文翻译成当前语言；未知原文原样返回。
     static func translate(_ key: String) -> String {
         isChinese ? (zh[key] ?? key) : key
