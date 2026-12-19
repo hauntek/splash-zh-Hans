@@ -540,7 +540,7 @@ index eb2c45b..6cc3950 100644
      }
  
 diff --git a/app/Sources/Splash/Composer.swift b/app/Sources/Splash/Composer.swift
-index a2e692b..899bae9 100644
+index a2e692b..bc41b4e 100644
 --- a/app/Sources/Splash/Composer.swift
 +++ b/app/Sources/Splash/Composer.swift
 @@ -164,7 +164,7 @@ final class Draft {
@@ -686,7 +686,7 @@ index a2e692b..899bae9 100644
              .accessibilityValue(Self.title(chosen))
          }
      }
-@@ -602,10 +602,10 @@ private struct EffortMenu: View {
+@@ -602,10 +602,15 @@ private struct EffortMenu: View {
      /// An effort's name.
      private static func title(_ effort: String) -> String {
          switch effort {
@@ -697,11 +697,16 @@ index a2e692b..899bae9 100644
 +        case "": L("Default")
 +        case "on": L("Thinking")
 +        case "none": L("No Thinking")
++        case "minimal": L("Minimal")
++        case "low": L("Low")
++        case "medium": L("Medium")
++        case "high": L("High")
 +        case "xhigh": L("Extra High")
++        case "max": L("Max")
          default: effort.capitalized
          }
      }
-@@ -644,7 +644,7 @@ private struct Attachments: View {
+@@ -644,7 +649,7 @@ private struct Attachments: View {
                          }
                          .buttonStyle(.borderless)
                          .offset(x: 6, y: -6)
@@ -710,7 +715,7 @@ index a2e692b..899bae9 100644
                      }
                  }
              }
-@@ -662,7 +662,7 @@ extension Attachments {
+@@ -662,7 +667,7 @@ extension Attachments {
          return HStack(spacing: 8) {
              Image(systemName: "doc.text").font(.system(size: 22, weight: .light)).foregroundStyle(.secondary)
              VStack(alignment: .leading, spacing: 2) {
