@@ -4070,6 +4070,18 @@ index 6bade3b4..7caf7db8 100644
              ),
          )
          for line, expected in cases:
+diff --git a/dev/tools/package_app.py b/dev/tools/package_app.py
+index 1f64025b..c41e4e8f 100644
+--- a/dev/tools/package_app.py
++++ b/dev/tools/package_app.py
+@@ -112,6 +112,7 @@ def info_plist(version, build, macos_min):
+         "CFBundleVersion": build,
+         "CFBundleIconFile": "AppIcon",
+         "CFBundleIconName": "AppIcon",
++        "CFBundleDevelopmentRegion": "zh_CN",
+         "LSMinimumSystemVersion": macos_min,
+         "LSApplicationCategoryType": "public.app-category.developer-tools",
+         "NSHighResolutionCapable": True,
 diff --git a/install/clients.py b/install/clients.py
 index eb9b173b..ff93dd44 100644
 --- a/install/clients.py
