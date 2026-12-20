@@ -1,0 +1,252 @@
+name: Auto Build & Release
+
+# Daily check for upstream updates on apple7-m1-* branches.
+# Finds the latest version branch, checks if it has new commits since last release,
+# builds Splash.app with zh-Hans translations, and publishes to releases.
+
+on:
+  schedule:
+    - cron: '0 2 * * *'  # Daily at 02:00 UTC (10:00 CST)
+  workflow_dispatch:       # Manual trigger
+
+permissions:
+  contents: write
+
+env:
+  UPSTREAM_REPO: paperniuk/splash
+  TRANSLATION_PATCH_URL: ${{ github.server_url }}/${{ github.repository }}/raw/main/translation.patch
+
+jobs:
+  check-and-build:
+    runs-on: macos-26
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+        with:
+          path: fork
+
+      - name: Find latest upstream version branch
+        id: find-branch
+        run: |
+          # List all apple7-m1-X.Y.Z branches, sort by version, pick the highest
+          LATEST=$(curl -sL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches?per_page=100" \
+            | python3 -c "
+          import sys, json, re
+          branches = json.load(sys.stdin)
+          versions = []
+          for b in branches:
+              m = re.match(r'^apple7-m1-(\d+)\.(\d+)(?:\.(\d+))?$', b['name'])
+              if m:
+                  major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+                  versions.append((major, minor, patch, b['name']))
+          if not versions:
+              print('')
+              sys.exit(0)
+          versions.sort(key=lambda x: (x[0], x[1], x[2]))
+          print(versions[-1][3])
+          ")
+          
+          if [ -z "$LATEST" ]; then
+            echo "No apple7-m1-X.Y.Z branch found"
+            exit 1
+          fi
+          
+          echo "branch=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "Latest upstream branch: $LATEST"
+          
+          # Extract version number (e.g. "1.8.2" from "apple7-m1-1.8.2")
+          VERSION=$(echo "$LATEST" | sed 's/^apple7-m1-//')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check for new commits
+        id: check-commits
+        run: |
+          BRANCH="${{ steps.find-branch.outputs.branch }}"
+          
+          # Get latest commit SHA on upstream branch
+          UPSTREAM_SHA=$(curl -sL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches/$BRANCH" \
+            | python3 -c "import sys,json; print(json.load(sys.stdin)['commit']['sha'])")
+          
+          echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          
+          # Check if we already have a release for this commit
+          EXISTING=$(curl -sL "https://api.github.com/repos/${{ github.repository }}/releases?per_page=20" \
+            | python3 -c "
+          import sys, json
+          releases = json.load(sys.stdin)
+          sha = '${UPSTREAM_SHA}'
+          for r in releases:
+              body = r.get('body', '') or ''
+              if sha in body:
+                  print(r['tag_name'])
+                  sys.exit(0)
+          print('')
+          ")
+          
+          if [ -n "$EXISTING" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Already released for $UPSTREAM_SHA: $EXISTING"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "New commits detected, will build"
+          fi
+
+      - name: Get upstream commit info
+        if: steps.check-commits.outputs.skip == 'false'
+        id: commit-info
+        run: |
+          BRANCH="${{ steps.find-branch.outputs.branch }}"
+          SHA="${{ steps.check-commits.outputs.upstream_sha }}"
+          
+          INFO=$(curl -sL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/commits/$SHA" \
+            | python3 -c "
+          import sys, json
+          c = json.load(sys.stdin)
+          msg = c['commit']['message'].split('\n')[0]
+          author = c['commit']['author']['name']
+          date = c['commit']['author']['date'][:10]
+          print(f'{msg}|{author}|{date}')
+          ")
+          
+          MSG=$(echo "$INFO" | cut -d'|' -f1)
+          AUTHOR=$(echo "$INFO" | cut -d'|' -f2)
+          DATE=$(echo "$INFO" | cut -d'|' -f3)
+          
+          echo "message=$MSG" >> "$GITHUB_OUTPUT"
+          echo "author=$AUTHOR" >> "$GITHUB_OUTPUT"
+          echo "date=$DATE" >> "$GITHUB_OUTPUT"
+
+      - name: Clone upstream and apply translations
+        if: steps.check-commits.outputs.skip == 'false'
+        run: |
+          BRANCH="${{ steps.find-branch.outputs.branch }}"
+          
+          git clone --depth=50 -b "$BRANCH" "https://github.com/${{ env.UPSTREAM_REPO }}" upstream
+          cd upstream
+          
+          # Apply translation patch
+          curl -sL "$TRANSLATION_PATCH_URL" -o /tmp/translation.patch
+          git apply /tmp/translation.patch || {
+            echo "Patch failed to apply cleanly, trying with --3way"
+            git apply --3way /tmp/translation.patch
+          }
+          
+          # Add CFBundleDevelopmentRegion to Info.plist generation
+          sed -i '' '/"CFBundleIconName": "AppIcon",/a\
+          "CFBundleDevelopmentRegion": "zh_CN",
+          ' dev/tools/package_app.py
+
+      - name: Build Splash.app
+        if: steps.check-commits.outputs.skip == 'false'
+        run: |
+          cd upstream/app
+          
+          # Resolve dependencies
+          swift package --disable-sandbox resolve
+          
+          # Fix SwiftTerm Metal shader issue on CI
+          sed -i '' 's/\.process("Apple\/Metal\/Shaders\.metal")/.copy("Apple\/Metal\/Shaders.metal")/' .build/checkouts/SwiftTerm/Package.swift
+          
+          # Build
+          swift build -c release --arch arm64 --product Splash --disable-sandbox -j 4
+
+      - name: Package Splash.app
+        if: steps.check-commits.outputs.skip == 'false'
+        run: |
+          cd upstream
+          
+          VERSION="${{ steps.find-branch.outputs.version }}"
+          APP_NAME="Splash"
+          
+          # Create app bundle structure
+          mkdir -p dist/${APP_NAME}.app/Contents/{MacOS,Resources,Frameworks}
+          
+          # Copy binary
+          cp app/.build/out/Products/Release/Splash dist/${APP_NAME}.app/Contents/MacOS/Splash
+          
+          # Copy Sparkle framework
+          cp -R app/.build/out/Products/Release/Sparkle.framework dist/${APP_NAME}.app/Contents/Frameworks/
+          
+          # Copy resource bundle
+          cp -R app/.build/out/Products/Release/Splash_Splash.bundle dist/${APP_NAME}.app/Contents/Resources/
+          
+          # Copy runtime (engine + python + install + server)
+          mkdir -p dist/${APP_NAME}.app/Contents/Resources/splash
+          cp -R runtime/engine dist/${APP_NAME}.app/Contents/Resources/splash/engine 2>/dev/null || true
+          cp -R install dist/${APP_NAME}.app/Contents/Resources/splash/install
+          cp -R server dist/${APP_NAME}.app/Contents/Resources/splash/server
+          
+          # Generate Info.plist
+          python3 -c "
+          import plistlib, json
+          
+          info = {
+              'CFBundleIdentifier': 'io.github.paperniuk.splash-m1',
+              'CFBundleName': 'Splash',
+              'CFBundleDisplayName': 'Splash',
+              'CFBundleExecutable': 'Splash',
+              'CFBundlePackageType': 'APPL',
+              'CFBundleShortVersionString': '${VERSION}',
+              'CFBundleVersion': '1',
+              'CFBundleIconFile': 'AppIcon',
+              'CFBundleIconName': 'AppIcon',
+              'CFBundleDevelopmentRegion': 'zh_CN',
+              'LSMinimumSystemVersion': '26.4',
+              'LSApplicationCategoryType': 'public.app-category.developer-tools',
+              'NSHighResolutionCapable': True,
+              'NSAppTransportSecurity': {'NSAllowsLocalNetworking': True},
+              'NSHumanReadableCopyright': 'Copyright © Inco AI',
+          }
+          
+          with open('dist/${APP_NAME}.app/Contents/Info.plist', 'wb') as f:
+              plistlib.dump(info, f)
+          "
+          
+          # Sign
+          codesign --force --sign - --timestamp=none dist/${APP_NAME}.app
+          
+          # Create DMG
+          hdiutil create -volname "Splash" -srcfolder dist/${APP_NAME}.app -ov -format UDZO dist/Splash-${VERSION}-m1-zh-Hans.dmg
+          
+          echo "DMG created: dist/Splash-${VERSION}-m1-zh-Hans.dmg"
+
+      - name: Create Release
+        if: steps.check-commits.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ steps.find-branch.outputs.version }}"
+          BRANCH="${{ steps.find-branch.outputs.branch }}"
+          SHA="${{ steps.check-commits.outputs.upstream_sha }}"
+          MSG="${{ steps.commit-info.outputs.message }}"
+          AUTHOR="${{ steps.commit-info.outputs.author }}"
+          DATE="${{ steps.commit-info.outputs.date }}"
+          
+          TAG="v${VERSION}-m1-zh-Hans"
+          TITLE="Splash ${VERSION}-m1 for M1/M2 - zh-Hans"
+          
+          BODY="## 上游更新
+
+          **分支:** \`${BRANCH}\`
+          **提交:** \`${SHA}\`
+          **信息:** ${MSG}
+          **作者:** ${AUTHOR}
+          **日期:** ${DATE}
+
+          ## 构建信息
+
+          - 基于上游 \`${BRANCH}\` 分支
+          - 应用简体中文翻译补丁
+          - 包含 DeepSeek Harness 集成
+          - 聊天界面语言切换支持
+
+          ## 安装
+
+          下载 DMG，打开后将 Splash.app 拖入 Applications。
+
+          > 注意：此版本未公证，首次打开需在系统设置 > 隐私与安全性中允许。"
+          
+          gh release create "$TAG" \
+            --title "$TITLE" \
+            --notes "$BODY" \
+            dist/Splash-${VERSION}-m1-zh-Hans.dmg
