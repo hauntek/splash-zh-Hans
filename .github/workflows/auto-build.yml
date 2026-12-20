@@ -1,13 +1,9 @@
 name: Auto Build & Release
 
-# Daily check for upstream updates on apple7-m1-* branches.
-# Finds the latest version branch, checks if it has new commits since last release,
-# builds Splash.app with zh-Hans translations from source, and publishes to releases.
-
 on:
   schedule:
-    - cron: '0 2 * * *'  # Daily at 02:00 UTC (10:00 CST)
-  workflow_dispatch:       # Manual trigger
+    - cron: '0 2 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -20,120 +16,97 @@ jobs:
   check-and-build:
     runs-on: macos-26
     steps:
-      - name: Checkout this repo
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           path: fork
 
-      - name: Find latest upstream version branch
+      - name: Find latest upstream branch
         id: find-branch
         run: |
-          BRANCHES_JSON=""
-          for attempt in 1 2 3; do
-            BRANCHES_JSON=$(curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches?per_page=100") && break
-            echo "Attempt $attempt failed, retrying in 5s..."
+          for i in 1 2 3; do
+            curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches?per_page=100" > /tmp/branches.json && break
             sleep 5
           done
-          if [ -z "$BRANCHES_JSON" ]; then
-            echo "ERROR: Failed to fetch branches after 3 attempts"
-            exit 1
-          fi
-          echo "$BRANCHES_JSON" > /tmp/branches.json
-          LATEST=$(python3 /tmp/find_branch.py 2>/dev/null || python3 -c "
-import json, re
-with open('/tmp/branches.json') as f:
-    branches = json.load(f)
-versions = []
-for b in branches:
-    m = re.match(r'^apple7-m1-(\d+)\.(\d+)(?:\.(\d+))?$', b['name'])
-    if m:
-        versions.append((int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), b['name']))
-if not versions:
-    print('')
-else:
-    versions.sort()
-    print(versions[-1][3])
-")
-          if [ -z "$LATEST" ]; then
-            echo "No apple7-m1-X.Y.Z branch found"
-            exit 1
-          fi
+          [ -s /tmp/branches.json ] || { echo "ERROR: API failed"; exit 1; }
+          cat > /tmp/find_branch.py << 'PY'
+          import json, re
+          branches = json.load(open('/tmp/branches.json'))
+          versions = []
+          for b in branches:
+              m = re.match(r'^apple7-m1-(\d+)\.(\d+)(?:\.(\d+))?$', b['name'])
+              if m:
+                  versions.append((int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), b['name']))
+          if versions:
+              versions.sort()
+              print(versions[-1][3])
+          PY
+          LATEST=$(python3 /tmp/find_branch.py)
+          [ -n "$LATEST" ] || { echo "No branch found"; exit 1; }
           echo "branch=$LATEST" >> "$GITHUB_OUTPUT"
-          echo "Latest upstream branch: $LATEST"
           VERSION=$(echo "$LATEST" | sed 's/^apple7-m1-//')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Latest: $LATEST (version $VERSION)"
 
       - name: Check for new commits
         id: check-commits
         run: |
           BRANCH="${{ steps.find-branch.outputs.branch }}"
-          BRANCH_JSON=""
-          for attempt in 1 2 3; do
-            BRANCH_JSON=$(curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches/$BRANCH") && break
-            echo "Attempt $attempt failed, retrying in 5s..."
+          for i in 1 2 3; do
+            curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches/$BRANCH" > /tmp/branch.json && break
             sleep 5
           done
-          if [ -z "$BRANCH_JSON" ]; then
-            echo "ERROR: Failed to fetch branch info"
-            exit 1
-          fi
-          echo "$BRANCH_JSON" > /tmp/branch.json
-          UPSTREAM_SHA=$(python3 -c "import json; print(json.load(open('/tmp/branch.json'))['commit']['sha'])")
+          [ -s /tmp/branch.json ] || { echo "ERROR: API failed"; exit 1; }
+          cat > /tmp/get_sha.py << 'PY'
+          import json
+          print(json.load(open('/tmp/branch.json'))['commit']['sha'])
+          PY
+          UPSTREAM_SHA=$(python3 /tmp/get_sha.py)
           echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
 
-          RELEASES_JSON=""
-          for attempt in 1 2 3; do
-            RELEASES_JSON=$(curl -sfL "https://api.github.com/repos/${{ github.repository }}/releases?per_page=20") && break
-            echo "Attempt $attempt failed, retrying in 5s..."
+          for i in 1 2 3; do
+            curl -sfL "https://api.github.com/repos/${{ github.repository }}/releases?per_page=20" > /tmp/releases.json && break
             sleep 5
           done
           EXISTING=""
-          if [ -n "$RELEASES_JSON" ]; then
-            echo "$RELEASES_JSON" > /tmp/releases.json
+          if [ -s /tmp/releases.json ]; then
             echo "$UPSTREAM_SHA" > /tmp/target_sha.txt
-            EXISTING=$(python3 -c "
-import json
-releases = json.load(open('/tmp/releases.json'))
-sha = open('/tmp/target_sha.txt').read().strip()
-for r in releases:
-    body = r.get('body', '') or ''
-    if sha in body:
-        print(r['tag_name'])
-        break
-")
+            cat > /tmp/check_release.py << 'PY'
+          import json
+          releases = json.load(open('/tmp/releases.json'))
+          sha = open('/tmp/target_sha.txt').read().strip()
+          for r in releases:
+              if sha in (r.get('body') or ''):
+                  print(r['tag_name'])
+                  break
+          PY
+            EXISTING=$(python3 /tmp/check_release.py)
           fi
           if [ -n "$EXISTING" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Already released for $UPSTREAM_SHA: $EXISTING"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
-            echo "New commits detected, will build"
           fi
 
-      - name: Get upstream commit info
+      - name: Get commit info
         if: steps.check-commits.outputs.skip == 'false'
         id: commit-info
         run: |
           SHA="${{ steps.check-commits.outputs.upstream_sha }}"
-          COMMIT_JSON=""
-          for attempt in 1 2 3; do
-            COMMIT_JSON=$(curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/commits/$SHA") && break
-            echo "Attempt $attempt failed, retrying in 5s..."
+          for i in 1 2 3; do
+            curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/commits/$SHA" > /tmp/commit.json && break
             sleep 5
           done
-          if [ -z "$COMMIT_JSON" ]; then
-            echo "ERROR: Failed to fetch commit info"
-            exit 1
-          fi
-          echo "$COMMIT_JSON" > /tmp/commit.json
-          INFO=$(python3 -c "
-import json
-c = json.load(open('/tmp/commit.json'))
-msg = c['commit']['message'].split(chr(10))[0]
-author = c['commit']['author']['name']
-date = c['commit']['author']['date'][:10]
-print(f'{msg}|{author}|{date}')
-")
+          [ -s /tmp/commit.json ] || { echo "ERROR: API failed"; exit 1; }
+          cat > /tmp/get_info.py << 'PY'
+          import json
+          c = json.load(open('/tmp/commit.json'))
+          msg = c['commit']['message'].split(chr(10))[0]
+          author = c['commit']['author']['name']
+          date = c['commit']['author']['date'][:10]
+          print(f'{msg}|{author}|{date}')
+          PY
+          INFO=$(python3 /tmp/get_info.py)
           MSG=$(echo "$INFO" | cut -d'|' -f1)
           AUTHOR=$(echo "$INFO" | cut -d'|' -f2)
           DATE=$(echo "$INFO" | cut -d'|' -f3)
@@ -141,19 +114,16 @@ print(f'{msg}|{author}|{date}')
           echo "author=$AUTHOR" >> "$GITHUB_OUTPUT"
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
 
-      - name: Clone upstream and apply translations
+      - name: Clone and apply patch
         if: steps.check-commits.outputs.skip == 'false'
         run: |
           BRANCH="${{ steps.find-branch.outputs.branch }}"
           git clone --depth=50 -b "$BRANCH" "https://github.com/${{ env.UPSTREAM_REPO }}" upstream
           cd upstream
-          curl -sL "$TRANSLATION_PATCH_URL" -o /tmp/translation.patch
-          git apply /tmp/translation.patch || {
-            echo "Patch failed to apply cleanly, trying --3way"
-            git apply --3way /tmp/translation.patch
-          }
+          curl -sfL "$TRANSLATION_PATCH_URL" -o /tmp/translation.patch
+          git apply /tmp/translation.patch || git apply --3way /tmp/translation.patch
 
-      - name: Build engine (Metal kernels + C++)
+      - name: Build engine
         if: steps.check-commits.outputs.skip == 'false'
         run: |
           cd upstream
@@ -161,67 +131,48 @@ print(f'{msg}|{author}|{date}')
           mkdir -p /tmp/clang-cache
           make build/splash -j$(sysctl -n hw.ncpu) \
             PROD_METALFLAGS="-std=metal4.0 -O3 -Wall -Wextra -Werror -Iruntime -fmodules-cache-path=/tmp/clang-cache"
-          echo "Engine built:"
           ls -lh build/splash build/splash.metallib
 
       - name: Build Python runtime
         if: steps.check-commits.outputs.skip == 'false'
         run: |
           cd upstream
-          PYTHON_URL=$(python3 -c "
-import re
-content = open('dev/tools/package.py').read()
-m = re.search(r'PYTHON_URL\s*=\s*\(\s*\"([^\"]+)\"\s*\"([^\"]+)\"\s*\)', content)
-if m:
-    print(m.group(1) + m.group(2))
-else:
-    m = re.search(r'PYTHON_URL\s*=\s*\"([^\"]+)\"', content)
-    print(m.group(1) if m else '')
-")
-          if [ -z "$PYTHON_URL" ]; then
-            echo "ERROR: Could not extract PYTHON_URL"
-            exit 1
-          fi
-          echo "Downloading: $PYTHON_URL"
+          cat > /tmp/get_python_url.py << 'PY'
+          import re
+          content = open('dev/tools/package.py').read()
+          m = re.search(r'PYTHON_URL\s*=\s*\(\s*"([^"]+)"\s*"([^"]+)"\s*\)', content)
+          if m:
+              print(m.group(1) + m.group(2))
+          else:
+              m = re.search(r'PYTHON_URL\s*=\s*"([^"]+)"', content)
+              print(m.group(1) if m else '')
+          PY
+          PYTHON_URL=$(python3 /tmp/get_python_url.py)
+          [ -n "$PYTHON_URL" ] || { echo "ERROR: No PYTHON_URL"; exit 1; }
           curl -sfL "$PYTHON_URL" -o /tmp/python.tar.gz
           mkdir -p runtime/python
           tar xzf /tmp/python.tar.gz -C runtime/python --strip-components=1
           runtime/python/bin/python3.13 -m ensurepip --upgrade 2>/dev/null || true
           runtime/python/bin/python3.13 -m pip install --no-cache-dir -r install/requirements.txt
-          echo "Python ready:"
           runtime/python/bin/python3.13 --version
 
-      - name: Package Splash.app (full build)
+      - name: Package app
         if: steps.check-commits.outputs.skip == 'false'
         run: |
           cd upstream
           VERSION="${{ steps.find-branch.outputs.version }}"
-
-          # Fix SwiftTerm Metal shader for CI before resolve
           cd app
           swift package --disable-sandbox resolve
           sed -i '' 's/\.process("Apple\/Metal\/Shaders\.metal")/.copy("Apple\/Metal\/Shaders.metal")/' .build/checkouts/SwiftTerm/Package.swift
           cd ..
-
-          # package_app.py handles: swift build, runtime staging, Info.plist, signing, DMG
           python3 dev/tools/package_app.py dmg --version "${VERSION}-m1" --macos-min 26.4 --sign -
-
-          if [ ! -d "dist/Splash.app" ]; then
-            echo "ERROR: dist/Splash.app not found"
-            exit 1
-          fi
-
-          # Rename DMG with zh-Hans suffix
+          [ -d "dist/Splash.app" ] || { echo "ERROR: No app"; exit 1; }
           for f in dist/Splash-*.dmg; do
-            if [ -f "$f" ]; then
-              BASENAME=$(basename "$f" .dmg)
-              mv "$f" "dist/${BASENAME}-zh-Hans.dmg"
-              echo "Renamed: dist/${BASENAME}-zh-Hans.dmg"
-            fi
+            [ -f "$f" ] && mv "$f" "dist/$(basename "$f" .dmg)-zh-Hans.dmg"
           done
           ls -lh dist/
 
-      - name: Create Release
+      - name: Create release
         if: steps.check-commits.outputs.skip == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -233,43 +184,32 @@ else:
           MSG="${{ steps.commit-info.outputs.message }}"
           AUTHOR="${{ steps.commit-info.outputs.author }}"
           DATE="${{ steps.commit-info.outputs.date }}"
-
           TAG="v${VERSION}-m1-zh-Hans"
           TITLE="Splash ${VERSION}-m1 for M1/M2 - zh-Hans"
-
           DMG=$(ls dist/Splash-*-zh-Hans.dmg 2>/dev/null | head -1)
-          if [ -z "$DMG" ]; then
-            echo "ERROR: No DMG found"
-            ls -la dist/
-            exit 1
-          fi
-
+          [ -n "$DMG" ] || { echo "ERROR: No DMG"; exit 1; }
           cat > /tmp/release_body.md << BODEOF
-## 上游更新
+          ## 上游更新
 
-**分支:** \`${BRANCH}\`
-**提交:** \`${SHA}\`
-**信息:** ${MSG}
-**作者:** ${AUTHOR}
-**日期:** ${DATE}
+          **分支:** \`${BRANCH}\`
+          **提交:** \`${SHA}\`
+          **信息:** ${MSG}
+          **作者:** ${AUTHOR}
+          **日期:** ${DATE}
 
-## 构建信息
+          ## 构建信息
 
-- 基于上游 \`${BRANCH}\` 分支完整源码构建
-- Metal 引擎从源码编译
-- Python 运行时从 standalone build 安装
-- 应用简体中文翻译补丁
-- 包含 DeepSeek Harness 集成
-- 聊天界面语言切换支持
+          - 基于上游 \`${BRANCH}\` 分支完整源码构建
+          - Metal 引擎从源码编译
+          - Python 运行时从 standalone build 安装
+          - 应用简体中文翻译补丁
+          - 包含 DeepSeek Harness 集成
+          - 聊天界面语言切换支持
 
-## 安装
+          ## 安装
 
-下载 DMG，打开后将 Splash.app 拖入 Applications。
+          下载 DMG，打开后将 Splash.app 拖入 Applications。
 
-> 注意：此版本未公证，首次打开需在系统设置 > 隐私与安全性中允许。
-BODEOF
-
-          gh release create "$TAG" \
-            --title "$TITLE" \
-            --notes-file /tmp/release_body.md \
-            "$DMG"
+          > 注意：此版本未公证，首次打开需在系统设置 > 隐私与安全性中允许。
+          BODEOF
+          gh release create "$TAG" --title "$TITLE" --notes-file /tmp/release_body.md "$DMG"
