@@ -2,7 +2,7 @@ name: Auto Build & Release
 
 # Daily check for upstream updates on apple7-m1-* branches.
 # Finds the latest version branch, checks if it has new commits since last release,
-# builds Splash.app with zh-Hans translations, and publishes to releases.
+# builds Splash.app with zh-Hans translations from source, and publishes to releases.
 
 on:
   schedule:
@@ -28,7 +28,6 @@ jobs:
       - name: Find latest upstream version branch
         id: find-branch
         run: |
-          # List all apple7-m1-X.Y.Z branches, sort by version, pick the highest
           LATEST=$(curl -sL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches?per_page=100" \
             | python3 -c "
           import sys, json, re
@@ -54,7 +53,6 @@ jobs:
           echo "branch=$LATEST" >> "$GITHUB_OUTPUT"
           echo "Latest upstream branch: $LATEST"
           
-          # Extract version number (e.g. "1.8.2" from "apple7-m1-1.8.2")
           VERSION=$(echo "$LATEST" | sed 's/^apple7-m1-//')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
@@ -63,13 +61,11 @@ jobs:
         run: |
           BRANCH="${{ steps.find-branch.outputs.branch }}"
           
-          # Get latest commit SHA on upstream branch
           UPSTREAM_SHA=$(curl -sL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches/$BRANCH" \
             | python3 -c "import sys,json; print(json.load(sys.stdin)['commit']['sha'])")
           
           echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
           
-          # Check if we already have a release for this commit
           EXISTING=$(curl -sL "https://api.github.com/repos/${{ github.repository }}/releases?per_page=20" \
             | python3 -c "
           import sys, json
@@ -95,18 +91,18 @@ jobs:
         if: steps.check-commits.outputs.skip == 'false'
         id: commit-info
         run: |
-          BRANCH="${{ steps.find-branch.outputs.branch }}"
           SHA="${{ steps.check-commits.outputs.upstream_sha }}"
           
           INFO=$(curl -sL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/commits/$SHA" \
-            | python3 -c "
+            | python3 << 'PYEOF'
           import sys, json
           c = json.load(sys.stdin)
-          msg = c['commit']['message'].split('\n')[0]
+          msg = c['commit']['message'].split(chr(10))[0]
           author = c['commit']['author']['name']
           date = c['commit']['author']['date'][:10]
           print(f'{msg}|{author}|{date}')
-          ")
+          PYEOF
+          )
           
           MSG=$(echo "$INFO" | cut -d'|' -f1)
           AUTHOR=$(echo "$INFO" | cut -d'|' -f2)
@@ -124,7 +120,6 @@ jobs:
           git clone --depth=50 -b "$BRANCH" "https://github.com/${{ env.UPSTREAM_REPO }}" upstream
           cd upstream
           
-          # Apply translation patch (includes CFBundleDevelopmentRegion in package_app.py)
           curl -sL "$TRANSLATION_PATCH_URL" -o /tmp/translation.patch
           git apply /tmp/translation.patch || {
             echo "Patch failed to apply cleanly, trying with --3way"
@@ -136,56 +131,87 @@ jobs:
         run: |
           cd upstream
           
-          # Build the Metal engine from source
           # Redirect module cache to avoid sandbox issues on CI
           export CLANG_MODULE_CACHE_PATH=/tmp/clang-cache
           mkdir -p /tmp/clang-cache
           
-          make build/splash -j$(sysctl -n hw.ncpu)
+          # Pass -fmodules-cache-path to Metal compiler via Makefile override
+          make build/splash -j$(sysctl -n hw.ncpu) \
+            PROD_METALFLAGS="-std=metal4.0 -O3 -Wall -Wextra -Werror -Iruntime -fmodules-cache-path=/tmp/clang-cache"
           
-          echo "Engine built: $(ls -lh build/splash | awk '{print $5}')"
-          echo "Metallib built: $(ls -lh build/splash.metallib | awk '{print $5}')"
+          echo "Engine built:"
+          ls -lh build/splash build/splash.metallib
 
       - name: Build Python runtime
         if: steps.check-commits.outputs.skip == 'false'
         run: |
           cd upstream
           
-          VERSION="${{ steps.find-branch.outputs.version }}"
+          # Read Python URL from package.py (keeps in sync with upstream)
+          PYTHON_URL=$(python3 << 'PYEOF'
+          import re
+          with open('dev/tools/package.py') as f:
+              content = f.read()
+          m = re.search(r'PYTHON_URL\s*=\s*\(\s*"([^"]+)"\s*"([^"]+)"\s*\)', content)
+          if m:
+              print(m.group(1) + m.group(2))
+          else:
+              m = re.search(r'PYTHON_URL\s*=\s*"([^"]+)"', content)
+              print(m.group(1) if m else '')
+          PYEOF
+          )
           
-          # Download standalone Python (same as package.py does)
-          PYTHON_URL="https://github.com/astral-sh/python-build-standalone/releases/download/20260825/cpython-3.13.15%2B20260825-aarch64-apple-darwin-install_only_stripped.tar.gz"
+          if [ -z "$PYTHON_URL" ]; then
+            echo "ERROR: Could not extract PYTHON_URL from package.py"
+            exit 1
+          fi
+          
+          echo "Downloading Python from: $PYTHON_URL"
           curl -sL "$PYTHON_URL" -o /tmp/python.tar.gz
           
           mkdir -p runtime/python
           tar xzf /tmp/python.tar.gz -C runtime/python --strip-components=1
           
-          # Install Python dependencies
+          # Install dependencies using the bundled pip
+          runtime/python/bin/python3.13 -m ensurepip --upgrade 2>/dev/null || true
           runtime/python/bin/python3.13 -m pip install --no-cache-dir -r install/requirements.txt
           
-          echo "Python runtime ready: $(runtime/python/bin/python3.13 --version)"
+          echo "Python runtime ready:"
+          runtime/python/bin/python3.13 --version
 
-      - name: Package Splash.app
+      - name: Package Splash.app (full build)
         if: steps.check-commits.outputs.skip == 'false'
         run: |
           cd upstream
           
           VERSION="${{ steps.find-branch.outputs.version }}"
-          APP_NAME="Splash"
           
-          # Use the official packaging script
-          python3 dev/tools/package_app.py app --version "${VERSION}-m1" --macos-min 26.4 --sign -
+          # Fix SwiftTerm Metal shader issue on CI (process -> copy)
+          cd app
+          swift package --disable-sandbox resolve
+          sed -i '' 's/\.process("Apple\/Metal\/Shaders\.metal")/.copy("Apple\/Metal\/Shaders.metal")/' .build/checkouts/SwiftTerm/Package.swift
+          cd ..
           
-          # Verify the app was created
-          if [ ! -d "dist/${APP_NAME}.app" ]; then
-            echo "ERROR: dist/${APP_NAME}.app not found"
+          # Use the official packaging script to build everything from source
+          # This handles: swift build, runtime staging, Info.plist, signing, DMG creation
+          python3 dev/tools/package_app.py dmg --version "${VERSION}-m1" --macos-min 26.4 --sign -
+          
+          # Verify outputs
+          if [ ! -d "dist/Splash.app" ]; then
+            echo "ERROR: dist/Splash.app not found"
             exit 1
           fi
           
           # Rename DMG with zh-Hans suffix
-          mv "dist/Splash-${VERSION}-m1.dmg" "dist/Splash-${VERSION}-m1-zh-Hans.dmg" 2>/dev/null || true
+          for f in dist/Splash-*.dmg; do
+            if [ -f "$f" ]; then
+              BASENAME=$(basename "$f" .dmg)
+              mv "$f" "dist/${BASENAME}-zh-Hans.dmg"
+              echo "Renamed to: dist/${BASENAME}-zh-Hans.dmg"
+            fi
+          done
           
-          echo "App packaged: dist/${APP_NAME}.app"
+          echo "Build complete:"
           ls -lh dist/
 
       - name: Create Release
@@ -193,6 +219,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          cd upstream
+          
           VERSION="${{ steps.find-branch.outputs.version }}"
           BRANCH="${{ steps.find-branch.outputs.branch }}"
           SHA="${{ steps.check-commits.outputs.upstream_sha }}"
@@ -202,6 +230,14 @@ jobs:
           
           TAG="v${VERSION}-m1-zh-Hans"
           TITLE="Splash ${VERSION}-m1 for M1/M2 - zh-Hans"
+          
+          # Find the DMG file
+          DMG=$(ls dist/Splash-*-zh-Hans.dmg 2>/dev/null | head -1)
+          if [ -z "$DMG" ]; then
+            echo "ERROR: No DMG found in dist/"
+            ls -la dist/
+            exit 1
+          fi
           
           BODY="## 上游更新
 
@@ -213,7 +249,9 @@ jobs:
 
           ## 构建信息
 
-          - 基于上游 \`${BRANCH}\` 分支
+          - 基于上游 \`${BRANCH}\` 分支完整源码构建
+          - Metal 引擎从源码编译
+          - Python 运行时从 standalone build 安装
           - 应用简体中文翻译补丁
           - 包含 DeepSeek Harness 集成
           - 聊天界面语言切换支持
@@ -227,4 +265,4 @@ jobs:
           gh release create "$TAG" \
             --title "$TITLE" \
             --notes "$BODY" \
-            dist/Splash-${VERSION}-m1-zh-Hans.dmg
+            "$DMG"
