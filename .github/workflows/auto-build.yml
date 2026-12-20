@@ -201,8 +201,13 @@ jobs:
           codesign --force --sign - --timestamp=none "$BUNDLE"
           codesign --force --sign - --timestamp=none dist/Splash.app
 
-          # Create DMG from the restructured app
-          hdiutil create -volname "Splash" -srcfolder dist/Splash.app -ov -format UDZO "dist/Splash-${VERSION}-m1-zh-Hans.dmg"
+          # Create DMG with Applications symlink, matching official format (ULFO/LZFSE)
+          DMG_DIR=$(mktemp -d)
+          mkdir "$DMG_DIR/Splash"
+          ditto dist/Splash.app "$DMG_DIR/Splash/Splash.app"
+          ln -s /Applications "$DMG_DIR/Splash/Applications"
+          hdiutil create -volname "Splash" -srcfolder "$DMG_DIR/Splash" -ov -format ULFO "dist/Splash-${VERSION}-m1-zh-Hans.dmg"
+          rm -rf "$DMG_DIR"
           ls -lh dist/
 
       - name: Create release
