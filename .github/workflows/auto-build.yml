@@ -28,8 +28,20 @@ jobs:
       - name: Find latest upstream version branch
         id: find-branch
         run: |
-          LATEST=$(curl -sL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches?per_page=100" \
-            | python3 -c "
+          # Retry up to 3 times for transient API failures
+          BRANCHES_JSON=""
+          for attempt in 1 2 3; do
+            BRANCHES_JSON=$(curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches?per_page=100") && break
+            echo "Attempt $attempt failed, retrying in 5s..."
+            sleep 5
+          done
+          
+          if [ -z "$BRANCHES_JSON" ]; then
+            echo "ERROR: Failed to fetch branches from GitHub API after 3 attempts"
+            exit 1
+          fi
+          
+          LATEST=$(echo "$BRANCHES_JSON" | python3 -c "
           import sys, json, re
           branches = json.load(sys.stdin)
           versions = []
@@ -61,13 +73,32 @@ jobs:
         run: |
           BRANCH="${{ steps.find-branch.outputs.branch }}"
           
-          UPSTREAM_SHA=$(curl -sL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches/$BRANCH" \
-            | python3 -c "import sys,json; print(json.load(sys.stdin)['commit']['sha'])")
+          BRANCH_JSON=""
+          for attempt in 1 2 3; do
+            BRANCH_JSON=$(curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches/$BRANCH") && break
+            echo "Attempt $attempt failed, retrying in 5s..."
+            sleep 5
+          done
+          
+          if [ -z "$BRANCH_JSON" ]; then
+            echo "ERROR: Failed to fetch branch info from GitHub API"
+            exit 1
+          fi
+          
+          UPSTREAM_SHA=$(echo "$BRANCH_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['commit']['sha'])")
           
           echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
           
-          EXISTING=$(curl -sL "https://api.github.com/repos/${{ github.repository }}/releases?per_page=20" \
-            | python3 -c "
+          RELEASES_JSON=""
+          for attempt in 1 2 3; do
+            RELEASES_JSON=$(curl -sfL "https://api.github.com/repos/${{ github.repository }}/releases?per_page=20") && break
+            echo "Attempt $attempt failed, retrying in 5s..."
+            sleep 5
+          done
+          
+          EXISTING=""
+          if [ -n "$RELEASES_JSON" ]; then
+            EXISTING=$(echo "$RELEASES_JSON" | python3 -c "
           import sys, json
           releases = json.load(sys.stdin)
           sha = '${UPSTREAM_SHA}'
@@ -78,6 +109,7 @@ jobs:
                   sys.exit(0)
           print('')
           ")
+          fi
           
           if [ -n "$EXISTING" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -93,8 +125,19 @@ jobs:
         run: |
           SHA="${{ steps.check-commits.outputs.upstream_sha }}"
           
-          INFO=$(curl -sL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/commits/$SHA" \
-            | python3 << 'PYEOF'
+          COMMIT_JSON=""
+          for attempt in 1 2 3; do
+            COMMIT_JSON=$(curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/commits/$SHA") && break
+            echo "Attempt $attempt failed, retrying in 5s..."
+            sleep 5
+          done
+          
+          if [ -z "$COMMIT_JSON" ]; then
+            echo "ERROR: Failed to fetch commit info from GitHub API"
+            exit 1
+          fi
+          
+          INFO=$(echo "$COMMIT_JSON" | python3 << 'PYEOF'
           import sys, json
           c = json.load(sys.stdin)
           msg = c['commit']['message'].split(chr(10))[0]
