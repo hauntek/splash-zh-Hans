@@ -131,20 +131,39 @@ jobs:
             git apply --3way /tmp/translation.patch
           }
 
-      - name: Build Splash.app
+      - name: Build engine (Metal kernels + C++)
         if: steps.check-commits.outputs.skip == 'false'
         run: |
-          cd upstream/app
+          cd upstream
           
-          # Resolve dependencies
-          swift package --disable-sandbox resolve
+          # Build the Metal engine from source
+          # Redirect module cache to avoid sandbox issues on CI
+          export CLANG_MODULE_CACHE_PATH=/tmp/clang-cache
+          mkdir -p /tmp/clang-cache
           
-          # Fix SwiftTerm Metal shader issue on CI
-          sed -i '' 's/\.process("Apple\/Metal\/Shaders\.metal")/.copy("Apple\/Metal\/Shaders.metal")/' .build/checkouts/SwiftTerm/Package.swift
+          make build/splash -j$(sysctl -n hw.ncpu)
           
-          # Build and capture output path
-          BIN_PATH=$(swift build -c release --arch arm64 --product Splash --disable-sandbox -j 4 --show-bin-path)
-          echo "BIN_PATH=$BIN_PATH" >> "$GITHUB_ENV"
+          echo "Engine built: $(ls -lh build/splash | awk '{print $5}')"
+          echo "Metallib built: $(ls -lh build/splash.metallib | awk '{print $5}')"
+
+      - name: Build Python runtime
+        if: steps.check-commits.outputs.skip == 'false'
+        run: |
+          cd upstream
+          
+          VERSION="${{ steps.find-branch.outputs.version }}"
+          
+          # Download standalone Python (same as package.py does)
+          PYTHON_URL="https://github.com/astral-sh/python-build-standalone/releases/download/20260825/cpython-3.13.15%2B20260825-aarch64-apple-darwin-install_only_stripped.tar.gz"
+          curl -sL "$PYTHON_URL" -o /tmp/python.tar.gz
+          
+          mkdir -p runtime/python
+          tar xzf /tmp/python.tar.gz -C runtime/python --strip-components=1
+          
+          # Install Python dependencies
+          runtime/python/bin/python3.13 -m pip install --no-cache-dir -r install/requirements.txt
+          
+          echo "Python runtime ready: $(runtime/python/bin/python3.13 --version)"
 
       - name: Package Splash.app
         if: steps.check-commits.outputs.skip == 'false'
@@ -154,57 +173,20 @@ jobs:
           VERSION="${{ steps.find-branch.outputs.version }}"
           APP_NAME="Splash"
           
-          # Create app bundle structure
-          mkdir -p dist/${APP_NAME}.app/Contents/{MacOS,Resources,Frameworks}
+          # Use the official packaging script
+          python3 dev/tools/package_app.py app --version "${VERSION}-m1" --macos-min 26.4 --sign -
           
-          # Copy binary
-          cp "$BIN_PATH/Splash" dist/${APP_NAME}.app/Contents/MacOS/Splash
+          # Verify the app was created
+          if [ ! -d "dist/${APP_NAME}.app" ]; then
+            echo "ERROR: dist/${APP_NAME}.app not found"
+            exit 1
+          fi
           
-          # Copy Sparkle framework
-          cp -R "$BIN_PATH/Sparkle.framework" dist/${APP_NAME}.app/Contents/Frameworks/
+          # Rename DMG with zh-Hans suffix
+          mv "dist/Splash-${VERSION}-m1.dmg" "dist/Splash-${VERSION}-m1-zh-Hans.dmg" 2>/dev/null || true
           
-          # Copy resource bundle
-          cp -R "$BIN_PATH/Splash_Splash.bundle" dist/${APP_NAME}.app/Contents/Resources/
-          
-          # Copy runtime (engine + python + install + server)
-          mkdir -p dist/${APP_NAME}.app/Contents/Resources/splash
-          cp -R runtime/engine dist/${APP_NAME}.app/Contents/Resources/splash/engine 2>/dev/null || true
-          cp -R install dist/${APP_NAME}.app/Contents/Resources/splash/install
-          cp -R server dist/${APP_NAME}.app/Contents/Resources/splash/server
-          
-          # Generate Info.plist
-          python3 -c "
-          import plistlib, json
-          
-          info = {
-              'CFBundleIdentifier': 'io.github.paperniuk.splash-m1',
-              'CFBundleName': 'Splash',
-              'CFBundleDisplayName': 'Splash',
-              'CFBundleExecutable': 'Splash',
-              'CFBundlePackageType': 'APPL',
-              'CFBundleShortVersionString': '${VERSION}',
-              'CFBundleVersion': '1',
-              'CFBundleIconFile': 'AppIcon',
-              'CFBundleIconName': 'AppIcon',
-              'CFBundleDevelopmentRegion': 'zh_CN',
-              'LSMinimumSystemVersion': '26.4',
-              'LSApplicationCategoryType': 'public.app-category.developer-tools',
-              'NSHighResolutionCapable': True,
-              'NSAppTransportSecurity': {'NSAllowsLocalNetworking': True},
-              'NSHumanReadableCopyright': 'Copyright © Inco AI',
-          }
-          
-          with open('dist/${APP_NAME}.app/Contents/Info.plist', 'wb') as f:
-              plistlib.dump(info, f)
-          "
-          
-          # Sign
-          codesign --force --sign - --timestamp=none dist/${APP_NAME}.app
-          
-          # Create DMG
-          hdiutil create -volname "Splash" -srcfolder dist/${APP_NAME}.app -ov -format UDZO dist/Splash-${VERSION}-m1-zh-Hans.dmg
-          
-          echo "DMG created: dist/Splash-${VERSION}-m1-zh-Hans.dmg"
+          echo "App packaged: dist/${APP_NAME}.app"
+          ls -lh dist/
 
       - name: Create Release
         if: steps.check-commits.outputs.skip == 'false'
