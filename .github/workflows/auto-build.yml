@@ -165,6 +165,8 @@ jobs:
           swift package --disable-sandbox resolve
           sed -i '' 's/\.process("Apple\/Metal\/Shaders\.metal")/.copy("Apple\/Metal\/Shaders.metal")/' .build/checkouts/SwiftTerm/Package.swift
           cd ..
+          # Skip device-check: GitHub macOS runners are virtualized (no real GPU)
+          sed -i '' 's|subprocess.run(\[str(runtime / "engine/splash"), "device-check"\], check=True)|pass  # device-check skipped: CI runner has no real GPU|' dev/tools/package_app.py
           python3 dev/tools/package_app.py dmg --version "${VERSION}-m1" --macos-min 26.4 --sign -
           [ -d "dist/Splash.app" ] || { echo "ERROR: No app"; exit 1; }
           for f in dist/Splash-*.dmg; do
