@@ -25,7 +25,7 @@ jobs:
         id: find-branch
         run: |
           for i in 1 2 3; do
-            curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches?per_page=100" > /tmp/branches.json && break
+            curl -sfL -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches?per_page=100" > /tmp/branches.json && break
             sleep 5
           done
           [ -s /tmp/branches.json ] || { echo "ERROR: API failed"; exit 1; }
@@ -53,7 +53,7 @@ jobs:
         run: |
           BRANCH="${{ steps.find-branch.outputs.branch }}"
           for i in 1 2 3; do
-            curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches/$BRANCH" > /tmp/branch.json && break
+            curl -sfL -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/branches/$BRANCH" > /tmp/branch.json && break
             sleep 5
           done
           [ -s /tmp/branch.json ] || { echo "ERROR: API failed"; exit 1; }
@@ -65,7 +65,7 @@ jobs:
           echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
 
           for i in 1 2 3; do
-            curl -sfL "https://api.github.com/repos/${{ github.repository }}/releases?per_page=20" > /tmp/releases.json && break
+            curl -sfL -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/releases?per_page=20" > /tmp/releases.json && break
             sleep 5
           done
           EXISTING=""
@@ -94,7 +94,7 @@ jobs:
         run: |
           SHA="${{ steps.check-commits.outputs.upstream_sha }}"
           for i in 1 2 3; do
-            curl -sfL "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/commits/$SHA" > /tmp/commit.json && break
+            curl -sfL -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ env.UPSTREAM_REPO }}/commits/$SHA" > /tmp/commit.json && break
             sleep 5
           done
           [ -s /tmp/commit.json ] || { echo "ERROR: API failed"; exit 1; }
@@ -120,7 +120,7 @@ jobs:
           BRANCH="${{ steps.find-branch.outputs.branch }}"
           git clone -b "$BRANCH" "https://github.com/${{ env.UPSTREAM_REPO }}" upstream
           cd upstream
-          curl -sfL "$TRANSLATION_PATCH_URL" -o /tmp/translation.patch
+          curl -sfL -H "Authorization: Bearer ${{ github.token }}" "$TRANSLATION_PATCH_URL" -o /tmp/translation.patch
           git apply /tmp/translation.patch || git apply --3way /tmp/translation.patch
 
       - name: Build engine
@@ -149,7 +149,7 @@ jobs:
           PY
           PYTHON_URL=$(python3 /tmp/get_python_url.py)
           [ -n "$PYTHON_URL" ] || { echo "ERROR: No PYTHON_URL"; exit 1; }
-          curl -sfL "$PYTHON_URL" -o /tmp/python.tar.gz
+          curl -sfL -H "Authorization: Bearer ${{ github.token }}" "$PYTHON_URL" -o /tmp/python.tar.gz
           mkdir -p runtime/python
           tar xzf /tmp/python.tar.gz -C runtime/python --strip-components=1
           runtime/python/bin/python3.13 -m ensurepip --upgrade 2>/dev/null || true
