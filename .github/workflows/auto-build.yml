@@ -124,17 +124,12 @@ jobs:
           git clone --depth=50 -b "$BRANCH" "https://github.com/${{ env.UPSTREAM_REPO }}" upstream
           cd upstream
           
-          # Apply translation patch
+          # Apply translation patch (includes CFBundleDevelopmentRegion in package_app.py)
           curl -sL "$TRANSLATION_PATCH_URL" -o /tmp/translation.patch
           git apply /tmp/translation.patch || {
             echo "Patch failed to apply cleanly, trying with --3way"
             git apply --3way /tmp/translation.patch
           }
-          
-          # Add CFBundleDevelopmentRegion to Info.plist generation
-          sed -i '' '/"CFBundleIconName": "AppIcon",/a\
-          "CFBundleDevelopmentRegion": "zh_CN",
-          ' dev/tools/package_app.py
 
       - name: Build Splash.app
         if: steps.check-commits.outputs.skip == 'false'
