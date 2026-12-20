@@ -648,6 +648,10 @@ enum L10n {
         "Advanced": "高级",
         "Set": "设置",
         "Stop %@": "停止 %@",
+        "Copy": "复制",
+        "Copy Reply": "复制回复",
+        "Copy Code": "复制代码",
+        "Scroll to Latest": "滚动到最新",
     ]
 }
 
