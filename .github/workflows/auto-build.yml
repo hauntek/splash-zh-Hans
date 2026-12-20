@@ -142,8 +142,9 @@ jobs:
           # Fix SwiftTerm Metal shader issue on CI
           sed -i '' 's/\.process("Apple\/Metal\/Shaders\.metal")/.copy("Apple\/Metal\/Shaders.metal")/' .build/checkouts/SwiftTerm/Package.swift
           
-          # Build
-          swift build -c release --arch arm64 --product Splash --disable-sandbox -j 4
+          # Build and capture output path
+          BIN_PATH=$(swift build -c release --arch arm64 --product Splash --disable-sandbox -j 4 --show-bin-path)
+          echo "BIN_PATH=$BIN_PATH" >> "$GITHUB_ENV"
 
       - name: Package Splash.app
         if: steps.check-commits.outputs.skip == 'false'
@@ -157,13 +158,13 @@ jobs:
           mkdir -p dist/${APP_NAME}.app/Contents/{MacOS,Resources,Frameworks}
           
           # Copy binary
-          cp app/.build/out/Products/Release/Splash dist/${APP_NAME}.app/Contents/MacOS/Splash
+          cp "$BIN_PATH/Splash" dist/${APP_NAME}.app/Contents/MacOS/Splash
           
           # Copy Sparkle framework
-          cp -R app/.build/out/Products/Release/Sparkle.framework dist/${APP_NAME}.app/Contents/Frameworks/
+          cp -R "$BIN_PATH/Sparkle.framework" dist/${APP_NAME}.app/Contents/Frameworks/
           
           # Copy resource bundle
-          cp -R app/.build/out/Products/Release/Splash_Splash.bundle dist/${APP_NAME}.app/Contents/Resources/
+          cp -R "$BIN_PATH/Splash_Splash.bundle" dist/${APP_NAME}.app/Contents/Resources/
           
           # Copy runtime (engine + python + install + server)
           mkdir -p dist/${APP_NAME}.app/Contents/Resources/splash
