@@ -167,11 +167,42 @@ jobs:
           cd ..
           # Skip device-check: GitHub macOS runners are virtualized (no real GPU)
           sed -i '' 's|subprocess.run(\[str(runtime / "engine/splash"), "device-check"\], check=True)|pass  # device-check skipped: CI runner has no real GPU|' dev/tools/package_app.py
-          python3 dev/tools/package_app.py dmg --version "${VERSION}-m1" --macos-min 26.4 --sign -
+          # Build app only (not dmg), so we can restructure the bundle first
+          python3 dev/tools/package_app.py app --version "${VERSION}-m1" --macos-min 26.4 --sign -
           [ -d "dist/Splash.app" ] || { echo "ERROR: No app"; exit 1; }
-          for f in dist/Splash-*.dmg; do
-            [ -f "$f" ] && mv "$f" "dist/$(basename "$f" .dmg)-zh-Hans.dmg"
-          done
+
+          # Restructure Splash_Splash.bundle to match Xcode's standard layout
+          BUNDLE="dist/Splash.app/Contents/Resources/Splash_Splash.bundle"
+          if [ -d "$BUNDLE/Transcript" ] && [ ! -d "$BUNDLE/Contents" ]; then
+            mkdir -p "$BUNDLE/Contents/Resources"
+            mv "$BUNDLE/Transcript" "$BUNDLE/Contents/Resources/Transcript"
+            cat > "$BUNDLE/Contents/Info.plist" << 'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleIdentifier</key>
+              <string>app.Splash.resources</string>
+              <key>CFBundleName</key>
+              <string>Splash_Splash</string>
+              <key>CFBundlePackageType</key>
+              <string>BNDL</string>
+              <key>CFBundleInfoDictionaryVersion</key>
+              <string>6.0</string>
+              <key>CFBundleDevelopmentRegion</key>
+              <string>en</string>
+          </dict>
+          </plist>
+          PLIST
+            echo "Bundle restructured to standard layout"
+          fi
+
+          # Re-sign after bundle restructuring
+          codesign --force --sign - --timestamp=none "$BUNDLE"
+          codesign --force --sign - --timestamp=none dist/Splash.app
+
+          # Create DMG from the restructured app
+          hdiutil create -volname "Splash" -srcfolder dist/Splash.app -ov -format UDZO "dist/Splash-${VERSION}-m1-zh-Hans.dmg"
           ls -lh dist/
 
       - name: Create release
