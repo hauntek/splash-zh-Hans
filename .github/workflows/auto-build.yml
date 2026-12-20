@@ -118,7 +118,7 @@ jobs:
         if: steps.check-commits.outputs.skip == 'false'
         run: |
           BRANCH="${{ steps.find-branch.outputs.branch }}"
-          git clone --depth=50 -b "$BRANCH" "https://github.com/${{ env.UPSTREAM_REPO }}" upstream
+          git clone -b "$BRANCH" "https://github.com/${{ env.UPSTREAM_REPO }}" upstream
           cd upstream
           curl -sfL "$TRANSLATION_PATCH_URL" -o /tmp/translation.patch
           git apply /tmp/translation.patch || git apply --3way /tmp/translation.patch
