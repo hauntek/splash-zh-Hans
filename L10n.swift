@@ -652,6 +652,8 @@ enum L10n {
         "Copy Reply": "复制回复",
         "Copy Code": "复制代码",
         "Scroll to Latest": "滚动到最新",
+        "File cache": "文件缓存",
+        "This Mac’s memory holds %@, of the %@ requests the model running may answer; more wait for memory.": "这台 Mac 的内存可同时容纳 %@，模型运行最多可应答 %@ 个请求；多余的等待内存。",
     ]
 }
 
