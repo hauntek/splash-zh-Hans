@@ -120,7 +120,7 @@ jobs:
           BRANCH="${{ steps.find-branch.outputs.branch }}"
           git clone -b "$BRANCH" "https://github.com/${{ env.UPSTREAM_REPO }}" upstream
           cd upstream
-          curl -sfL "$TRANSLATION_PATCH_URL" -o /tmp/translation.patch
+          curl -sfL "${TRANSLATION_PATCH_URL}?t=$(date +%s)" -o /tmp/translation.patch
           git apply /tmp/translation.patch || git apply --3way /tmp/translation.patch
 
       - name: Build engine
