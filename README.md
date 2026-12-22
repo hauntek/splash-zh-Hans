@@ -149,17 +149,7 @@ codesign --force --sign - --timestamp=none Splash.app
 codesign --verify --deep --strict Splash.app
 ```
 
-## 四、1.9.1 适配说明
-
-相比 1.8.2（ddce98d8），上游 1.9.1（4d7c15be）有 609 个文件变更。适配要点：
-
-- **LaunchOptions.swift**：保留新增的 `ConcurrencyNote`/`LanesCostNote`/`shortTitle` 逻辑 + 翻译
-- **Preferences.swift**：保留新增的 `--expert-file-cache`/`--ple-file-cache`/`--sparse-kv-memory` 选项 + 翻译
-- **ServerView.swift**：恢复冲突解决时丢失的 `findingModels` 计算属性
-- **L10n.swift**：新增 `"File cache"` → `"文件缓存"` 等 2 条翻译
-- **CI workflow**：无需修改，动态查找最新 `apple7-m1-X.Y.Z` 分支
-
-## 五、验证过的行为
+## 四、验证过的行为
 
 - 补丁可对干净的 `apple7-m1-1.9.1` 检出干净应用
 - `splash dsh --port 8000` 解析正常
