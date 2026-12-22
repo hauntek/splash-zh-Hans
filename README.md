@@ -1,16 +1,16 @@
-# Splash 简体中文版（基于 apple7-m1-1.8.2）
+# Splash 简体中文版（基于 apple7-m1-1.9.1）
 
 ## 文件说明
 
 | 文件 | 用途 |
 |---|---|
-| `translation.patch` | 完整补丁（28 个文件），相对上游 `apple7-m1-1.8.2` |
+| `translation.patch` | 完整补丁（29 个文件），相对上游 `apple7-m1-1.9.1` |
 | `L10n.swift` | 新增文件：翻译表 + `L()` / `LTitle()` 函数 |
 | `chat.html` | 浏览器聊天页面（已翻译） |
 
 ## 一、界面翻译
 
-- 新增 `L10n.swift`：约 620 条中英对照词典
+- 新增 `L10n.swift`：约 650 条中英对照词典
 - 所有 SwiftUI 界面文案改为 `L(...)` 调用
 - 聊天 transcript 网页（`Transcript/*.html|js`）按钮文字改中文
 - 浏览器聊天页面 `server/chat.html` 全文改中文
@@ -122,7 +122,7 @@ API key 只写变量名 `SPLASH_API_KEY`，值走环境变量，不进配置文�
 ## 三、构建
 
 ```bash
-git clone -b apple7-m1-1.8.2 https://github.com/paperniuk/splash && cd splash
+git clone -b apple7-m1-1.9.1 https://github.com/paperniuk/splash && cd splash
 git apply /path/to/translation.patch
 
 # 沙箱环境下 SwiftTerm 的 Metal 着色器编译不过，改一行：
@@ -151,7 +151,7 @@ codesign --verify --deep --strict Splash.app
 
 ## 四、验证过的行为
 
-- 补丁可对干净的 `apple7-m1-1.8.2` 检出干净应用
+- 补丁可对干净的 `apple7-m1-1.9.1` 检出干净应用
 - `splash dsh --port 8000` 解析正常
 - 六种 profile 布局下写配置行为正确（全新机器 / 只有 desktop / 多个桌面 profile / 显式指定）
 - 重复运行幂等，用户注释和条目保留
