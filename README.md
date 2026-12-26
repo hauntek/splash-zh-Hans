@@ -1,10 +1,10 @@
-# Splash 简体中文版（基于 apple7-m1-1.9.1）
+# Splash 简体中文版（基于 apple7-m1-1.9.2）
 
 ## 文件说明
 
 | 文件 | 用途 |
 |---|---|
-| `translation.patch` | 完整补丁（29 个文件），相对上游 `apple7-m1-1.9.1` |
+| `translation.patch` | 完整补丁（29 个文件），相对上游 `apple7-m1-1.9.2` |
 | `L10n.swift` | 新增文件：翻译表 + `L()` / `LTitle()` 函数 |
 | `chat.html` | 浏览器聊天页面（已翻译） |
 
@@ -31,7 +31,7 @@
 
 实现要点：`LaunchOption` 的 `main`/`memory`/`cache`/`inference`/`network`/`api`/`requests`
 和 `Sampling.main`/`more` 都从 `static let` 改成 `static var` 计算属性，
-否则语言切换后标题不会重新求值。`LaunchOptions` 视图读取 `@Environment(\.language)`
+否则语言切换后标题不会重新求值。`LaunchOptions` 视图读取 `@AppStorage("language")`
 触发重建。
 
 ### 数字单位跟随语言
@@ -122,7 +122,7 @@ API key 只写变量名 `SPLASH_API_KEY`，值走环境变量，不进配置文�
 ## 三、构建
 
 ```bash
-git clone -b apple7-m1-1.9.1 https://github.com/paperniuk/splash && cd splash
+git clone -b apple7-m1-1.9.2 https://github.com/paperniuk/splash && cd splash
 git apply /path/to/translation.patch
 
 # 沙箱环境下 SwiftTerm 的 Metal 着色器编译不过，改一行：
@@ -151,7 +151,7 @@ codesign --verify --deep --strict Splash.app
 
 ## 四、验证过的行为
 
-- 补丁可对干净的 `apple7-m1-1.9.1` 检出干净应用
+- 补丁可对干净的 `apple7-m1-1.9.2` 检出干净应用
 - `splash dsh --port 8000` 解析正常
 - 六种 profile 布局下写配置行为正确（全新机器 / 只有 desktop / 多个桌面 profile / 显式指定）
 - 重复运行幂等，用户注释和条目保留
