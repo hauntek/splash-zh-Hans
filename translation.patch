@@ -36,10 +36,10 @@ index 2a1b795..5191cb2 100644
  
      private static func quoted(_ word: String) -> String {
 diff --git a/app/Sources/Splash/AppState.swift b/app/Sources/Splash/AppState.swift
-index 7540633..2e940ab 100644
+index 78a008b..2597e17 100644
 --- a/app/Sources/Splash/AppState.swift
 +++ b/app/Sources/Splash/AppState.swift
-@@ -191,21 +191,21 @@ final class AppState {
+@@ -198,21 +198,21 @@ final class AppState {
      var serverStatus: ServerStatus {
          switch server.phase {
          case .stopped:
@@ -66,7 +66,7 @@ index 7540633..2e940ab 100644
          }
      }
  
-@@ -219,16 +219,16 @@ final class AppState {
+@@ -226,16 +226,16 @@ final class AppState {
      }
  
      private func sentence(_ phrase: String) -> String {
@@ -87,7 +87,7 @@ index 7540633..2e940ab 100644
      }
  
      /// The model picked on the Server screen: the last one picked while it is listed, else the
-@@ -271,7 +271,7 @@ final class AppState {
+@@ -281,7 +281,7 @@ final class AppState {
          let others = offered.filter { $0.id != id && catalog.name(of: $0.id) == name }
          guard !others.isEmpty else { return name }
          let variant = Catalog.variant(of: id)
@@ -96,9 +96,9 @@ index 7540633..2e940ab 100644
      }
  
      /// Checks this Mac, stops what the app left running last time, and then installs the Hugging Face cache's models.
-@@ -280,18 +280,18 @@ final class AppState {
+@@ -290,17 +290,17 @@ final class AppState {
          // The shell's Hugging Face settings, read beside the checks, for all the app runs after them.
-         let shellSettings = Task { await Runtime.readShellSettings(drawer.shell()) }
+         let shellSettings = Task { await Runtime.readShellSettings(drawer.shell(), limit: shellLimit) }
          if let reason = await runtime.unsupportedReason() {
 -            blocker = Blocker(title: "This Mac Can’t Run Splash", symbol: "exclamationmark.triangle", message: reason)
 +            blocker = Blocker(title: L("This Mac Can’t Run Splash"), symbol: "exclamationmark.triangle", message: reason)
@@ -111,7 +111,15 @@ index 7540633..2e940ab 100644
 +                              message: L("Splash can’t run from the disk image. Drag it to your Applications folder, then open it from there."))
              return
          }
-         runtime.shellSettings.set(await shellSettings.value)
+         let slow = Task {
+             try await Task.sleep(for: .seconds(2))
+-            launchWait = "Waiting for your login shell…"
++            launchWait = L("Waiting for your login shell…")
+         }
+         let settings = await shellSettings.value
+         slow.cancel()
+@@ -309,7 +309,7 @@ final class AppState {
+         shellCutShort = settings == nil
          // Every program of the runtime refuses a data folder it can't keep its data in.
          if let problem = runtime.dataProblem {
 -            blocker = Blocker(title: "Splash Can’t Use Its Data Folder", symbol: "folder.badge.questionmark", message: problem)
@@ -119,7 +127,7 @@ index 7540633..2e940ab 100644
              return
          }
          // The drafts of chats gone since, deleted by another copy of the app, go, unless a chat
-@@ -303,8 +303,8 @@ final class AppState {
+@@ -321,8 +321,8 @@ final class AppState {
          let served = Task { await runtime.families() }
          refresh()
          await listed()
@@ -130,7 +138,7 @@ index 7540633..2e940ab 100644
          families = await served.value
          server.families = families
          launchWait = nil
-@@ -438,13 +438,13 @@ final class AppState {
+@@ -461,13 +461,13 @@ final class AppState {
          var message: String? {
              var lines: [String] = []
              if requests > 0, let model {
@@ -147,7 +155,7 @@ index 7540633..2e940ab 100644
              }
              return lines.isEmpty ? nil : lines.joined(separator: "\n\n")
          }
-@@ -514,20 +514,20 @@ final class AppState {
+@@ -537,20 +537,20 @@ final class AppState {
                                                limits: Server.Limits?) -> String? {
          guard !attachments.isEmpty else { return nil }
          let pdfs = attachments.filter { $0.kind == .pdf }
@@ -173,7 +181,7 @@ index 7540633..2e940ab 100644
      }
  
      /// Why one request can't take `all`, named by `whose`; a PDF's pages count among its images, and base64 makes all a third larger.
-@@ -535,14 +535,14 @@ final class AppState {
+@@ -558,14 +558,14 @@ final class AppState {
          let pdfs = all.filter { $0.kind == .pdf }
          let pages = pdfs.reduce(0) { $0 + ($1.pages ?? 1) }
          if pdfs.reduce(0, { $0 + $1.bytes }) > limits.pdf_bytes {
@@ -192,7 +200,7 @@ index 7540633..2e940ab 100644
          }
          return nil
      }
-@@ -625,9 +625,9 @@ final class AppState {
+@@ -648,9 +648,9 @@ final class AppState {
          let panel = NSOpenPanel()
          panel.canChooseDirectories = true
          panel.canChooseFiles = false
@@ -444,7 +452,7 @@ index 2eb9177..004e297 100644
  }
  
 diff --git a/app/Sources/Splash/Chats.swift b/app/Sources/Splash/Chats.swift
-index a2030a2..2ec1e36 100644
+index 8ae2473..6774b9c 100644
 --- a/app/Sources/Splash/Chats.swift
 +++ b/app/Sources/Splash/Chats.swift
 @@ -54,7 +54,7 @@ struct Attachment: Codable, Identifiable, Equatable, Sendable {
@@ -456,7 +464,7 @@ index a2030a2..2ec1e36 100644
      }
  }
  
-@@ -269,7 +269,7 @@ final class ChatStore {
+@@ -270,7 +270,7 @@ final class ChatStore {
  
      /// A chat's title until the model sums it up (`title`).
      static func firstLine(_ text: String, attachments: [Attachment] = []) -> String {
@@ -465,7 +473,7 @@ index a2030a2..2ec1e36 100644
          return String(line.prefix(80))
      }
  
-@@ -342,7 +342,7 @@ final class ChatStore {
+@@ -343,7 +343,7 @@ final class ChatStore {
                      answer.tokensPerSecond = delta.tokensPerSecond ?? answer.tokensPerSecond
                      answer.reasoningTokens = delta.reasoningTokens ?? answer.reasoningTokens
                      read = delta.read ?? read
@@ -474,7 +482,7 @@ index a2030a2..2ec1e36 100644
                      if !answer.isEmpty { self?.keep() }
                      // Not a redraw per token: page.js evens out the pace.
                      if ContinuousClock.now - drawn > .milliseconds(50) {
-@@ -435,7 +435,7 @@ final class ChatStore {
+@@ -436,7 +436,7 @@ final class ChatStore {
          for index in conversation.messages.indices where conversation.messages[index].role == .assistant
              && conversation.messages[index].isEmpty && conversation.messages[index].error == nil
              && conversation.messages[index].stopped != true {
@@ -483,7 +491,7 @@ index a2030a2..2ec1e36 100644
          }
          return conversation
      }
-@@ -473,7 +473,7 @@ enum ChatClient {
+@@ -474,7 +474,7 @@ enum ChatClient {
          }
          struct Count: Decodable { let input_tokens: Int }
          guard let count = try? JSONDecoder().decode(Count.self, from: data), count.input_tokens >= 0 else {
@@ -492,7 +500,7 @@ index a2030a2..2ec1e36 100644
          }
          return count.input_tokens
      }
-@@ -514,7 +514,7 @@ enum ChatClient {
+@@ -515,7 +515,7 @@ enum ChatClient {
                          case nil: continue
                          }
                      }
@@ -501,7 +509,7 @@ index a2030a2..2ec1e36 100644
                  } catch {
                      continuation.finish(throwing: error)
                  }
-@@ -542,7 +542,7 @@ enum ChatClient {
+@@ -543,7 +543,7 @@ enum ChatClient {
      }
  
      static func titleBody(question: String, answer: String) throws -> Data {
@@ -510,7 +518,7 @@ index a2030a2..2ec1e36 100644
              + "\n\nUser: \(question.prefix(1000))\n\nAssistant: \(answer.prefix(1000))"
          return try JSONSerialization.data(withJSONObject: [
              "messages": [["role": "user", "content": ask]], "priority": "background", "reasoning_effort": "none",
-@@ -644,15 +644,15 @@ enum ChatClient {
+@@ -645,15 +645,15 @@ enum ChatClient {
          guard let problem = try? JSONDecoder().decode(Body.self, from: data).error else { return nil }
          guard problem.code == "context_length_exceeded", problem.message.hasPrefix("prompt exceeds the context window")
          else { return problem.message }
@@ -532,7 +540,7 @@ index a2030a2..2ec1e36 100644
      }
  
 diff --git a/app/Sources/Splash/Composer.swift b/app/Sources/Splash/Composer.swift
-index b118698..c97ff9e 100644
+index 04a17cd..4c92d1d 100644
 --- a/app/Sources/Splash/Composer.swift
 +++ b/app/Sources/Splash/Composer.swift
 @@ -133,7 +133,7 @@ final class Draft {
@@ -553,7 +561,7 @@ index b118698..c97ff9e 100644
                  }
              }
          }
-@@ -269,15 +269,15 @@ struct Composer: View {
+@@ -273,15 +273,15 @@ struct Composer: View {
                  Attachments(draft: draft, held: held)
              }
              ComposerField(text: $draft.text, chat: state.chats.selection, shows: { draft.field = $0 }, held: held,
@@ -572,7 +580,7 @@ index b118698..c97ff9e 100644
                          .transition(Motion.comingAndGoing)
                  }
                  EngineSlot()
-@@ -295,8 +295,8 @@ struct Composer: View {
+@@ -299,8 +299,8 @@ struct Composer: View {
                  .buttonStyle(InkCircle())
                  .disabled(!streaming && !state.canSendDraft)
                  .keyboardShortcut(streaming ? KeyboardShortcut(".", modifiers: .command) : nil)
@@ -583,7 +591,7 @@ index b118698..c97ff9e 100644
              }
              .buttonStyle(.hover)
              // Puts the first control's glyph on the text's edge.
-@@ -341,19 +341,19 @@ struct Composer: View {
+@@ -345,19 +345,19 @@ struct Composer: View {
      /// The draft's, else that the open chat isn't on disk.
      private var notice: String? {
          let unsaved = state.chats.selection.map(state.chats.unsaved.contains) == true
@@ -608,7 +616,7 @@ index b118698..c97ff9e 100644
      }
  
      private func stop() {
-@@ -372,7 +372,7 @@ private struct ContextRing: View {
+@@ -376,7 +376,7 @@ private struct ContextRing: View {
              .animation(Motion.settle, value: usage)
              .help(usage?.explanation ?? "")
              .accessibilityElement()
@@ -617,7 +625,7 @@ index b118698..c97ff9e 100644
              .accessibilityValue(usage?.explanation ?? "")
      }
  
-@@ -424,7 +424,7 @@ private struct EngineSlot: View {
+@@ -428,7 +428,7 @@ private struct EngineSlot: View {
          let name = server.model.map(state.displayName(of:)) ?? ""
          let words = switch server.phase {
          case .ready where !server.recovering: name
@@ -626,7 +634,7 @@ index b118698..c97ff9e 100644
          default: state.status
          }
          let mark = StatusMark(look: state.serverStatus.look, since: server.since, size: 12)
-@@ -433,17 +433,17 @@ private struct EngineSlot: View {
+@@ -437,17 +437,17 @@ private struct EngineSlot: View {
                  HStack(spacing: 6) {
                      mark
                      Text(words).foregroundStyle(.secondary).contentTransition(.identity)
@@ -647,7 +655,7 @@ index b118698..c97ff9e 100644
                        chosen: state.checkedModel, above: true) { choice in
                  if choice.isEmpty { state.section = .server } else { state.choose(choice) }
              } label: {
-@@ -461,8 +461,8 @@ private struct EngineSlot: View {
+@@ -465,8 +465,8 @@ private struct EngineSlot: View {
                  .transaction(value: words) { $0.animation = nil }
                  .geometryGroup()
              }
@@ -658,7 +666,7 @@ index b118698..c97ff9e 100644
              .accessibilityValue(words)
          }
      }
-@@ -475,11 +475,11 @@ private struct EffortMenu: View {
+@@ -479,11 +479,11 @@ private struct EffortMenu: View {
      var body: some View {
          if state.server.phase == .ready, let reasoning = state.server.reasoning, reasoning.thinks != nil {
              let initial = reasoning.initial ?? ""
@@ -673,7 +681,7 @@ index b118698..c97ff9e 100644
              }, chosen: chosen, above: true) { choice in
                  state.effort = choice == initial ? "" : choice
              } label: {
-@@ -495,8 +495,8 @@ private struct EffortMenu: View {
+@@ -499,8 +499,8 @@ private struct EffortMenu: View {
              }
              .fixedSize()
              .transition(Motion.comingAndGoing)
@@ -684,7 +692,7 @@ index b118698..c97ff9e 100644
              .accessibilityValue(title)
          }
      }
-@@ -532,7 +532,7 @@ private struct Attachments: View {
+@@ -536,7 +536,7 @@ private struct Attachments: View {
                          }
                          .buttonStyle(.borderless)
                          .offset(x: 6, y: -6)
@@ -693,7 +701,7 @@ index b118698..c97ff9e 100644
                      }
                  }
              }
-@@ -549,7 +549,7 @@ extension Attachments {
+@@ -553,7 +553,7 @@ extension Attachments {
          return HStack(spacing: 8) {
              Image(systemName: "doc.text").font(.system(size: 22, weight: .light)).foregroundStyle(.secondary)
              VStack(alignment: .leading, spacing: 2) {
@@ -703,10 +711,10 @@ index b118698..c97ff9e 100644
                      .font(.caption)
                      .foregroundStyle(over ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
 diff --git a/app/Sources/Splash/Drawer.swift b/app/Sources/Splash/Drawer.swift
-index aa7ef5d..56d32a2 100644
+index fb912c9..22c12df 100644
 --- a/app/Sources/Splash/Drawer.swift
 +++ b/app/Sources/Splash/Drawer.swift
-@@ -264,14 +264,14 @@ private struct DrawerView: View {
+@@ -270,14 +270,14 @@ private struct DrawerView: View {
                  }
              HStack(spacing: 10) {
                  Segments(selected: drawer.part, pick: { state.showDrawer($0) }, segments: [
@@ -724,7 +732,7 @@ index aa7ef5d..56d32a2 100644
                      Spacer(minLength: 0)
                      Button {
                          NSWorkspace.shared.activateFileViewerSelecting([drawer.log.url(in: state)])
-@@ -279,8 +279,8 @@ private struct DrawerView: View {
+@@ -285,8 +285,8 @@ private struct DrawerView: View {
                          Image(systemName: "folder")
                      }
                      .buttonStyle(.hover)
@@ -735,7 +743,7 @@ index aa7ef5d..56d32a2 100644
                  }
                  Button {
                      state.toggleDrawer()
-@@ -288,8 +288,8 @@ private struct DrawerView: View {
+@@ -294,8 +294,8 @@ private struct DrawerView: View {
                      Image(systemName: "chevron.down")
                  }
                  .buttonStyle(.hover)
@@ -746,7 +754,7 @@ index aa7ef5d..56d32a2 100644
              }
              .padding(.horizontal, 12)
              .frame(height: 36)
-@@ -327,7 +327,7 @@ private struct TerminalTabs: View {
+@@ -333,7 +333,7 @@ private struct TerminalTabs: View {
      @Environment(AppState.self) private var state
  
      /// The New Terminal button's scroll id.
@@ -755,7 +763,7 @@ index aa7ef5d..56d32a2 100644
  
      var body: some View {
          let drawer = state.drawer
-@@ -350,8 +350,8 @@ private struct TerminalTabs: View {
+@@ -356,8 +356,8 @@ private struct TerminalTabs: View {
                              }
                              .buttonStyle(.plain)
                              .foregroundStyle(.secondary)
@@ -766,7 +774,7 @@ index aa7ef5d..56d32a2 100644
                          }
                          .font(.callout)
                          .padding(.horizontal, 10)
-@@ -363,8 +363,8 @@ private struct TerminalTabs: View {
+@@ -369,8 +369,8 @@ private struct TerminalTabs: View {
                          Image(systemName: "plus")
                      }
                      .buttonStyle(.hover)
@@ -777,7 +785,7 @@ index aa7ef5d..56d32a2 100644
                      .id(Self.end)
                  }
              }
-@@ -373,13 +373,13 @@ private struct TerminalTabs: View {
+@@ -379,13 +379,13 @@ private struct TerminalTabs: View {
                  proxy.scrollTo(id == drawer.terminals.last?.id ? AnyHashable(Self.end) : AnyHashable(id))
              }
          }
@@ -938,10 +946,10 @@ index 773c434..14f4034 100644
              changed(nil)
 diff --git a/app/Sources/Splash/L10n.swift b/app/Sources/Splash/L10n.swift
 new file mode 100644
-index 0000000..910f4a8
+index 0000000..e3d9395
 --- /dev/null
 +++ b/app/Sources/Splash/L10n.swift
-@@ -0,0 +1,729 @@
+@@ -0,0 +1,737 @@
 +import Foundation
 +import SwiftUI
 +
@@ -1015,12 +1023,12 @@ index 0000000..910f4a8
 +        "File cache": "文件缓存",
 +        "All": "全部",
 +        "PLE table": "PLE 表",
-+        "Memory for the per-layer n-gram embedding table of Qwen3.8-Flash-Next and Qwen4-35B-A3B; the rest is read from the SSD. All loads the whole table: 11.5 GB for Qwen4-35B-A3B's 4-bit GGUF, 28.8 GB for Flash-Next's.": "Qwen3.8-Flash-Next 和 Qwen4-35B-A3B 逐层 n-gram 嵌入表占用的内存；其余部分从 SSD 读取。“全部”加载整张表：Qwen4-35B-A3B 的 4 位 GGUF 占 11.5 GB，Flash-Next 占 28.8 GB。",
++        "Memory for the per-layer n-gram embedding table of Qwen3.8-Flash-Next and Qwen4-35B-A3B, or the token table of Mistral 5 Nano; the rest is read from the SSD. All loads the whole table: 11.5 GB for Qwen4-35B-A3B's 4-bit GGUF, 28.8 GB for Flash-Next's.": "Qwen3.8-Flash-Next 和 Qwen4-35B-A3B 逐层 n-gram 嵌入表（或 Mistral 5 Nano 的 token 表）占用的内存；其余部分从 SSD 读取。“全部”加载整张表：Qwen4-35B-A3B 的 4 位 GGUF 占 11.5 GB，Flash-Next 占 28.8 GB。",
 +        "PLE file cache": "PLE 文件缓存",
 +        "Caching PLE rows can speed up repeated SSD reads. Auto uses it for eligible MLX models on Macs with at least 48 GB when memory allows. macOS uses reclaimable memory outside “Memory limit” for this cache, which can leave less for other apps.": "缓存 PLE 行可以加速重复的 SSD 读取。对于内存允许时至少 48 GB 的合格 MLX 模型，自动使用它。macOS 使用「内存限制」之外的可回收内存用于此缓存，这可能会减少其他应用的可用内存。",
 +        "Choose Auto or a size for “PLE table”.": "请先为「PLE 表」选择自动或大小。",
 +        "Sparse KV cache": "稀疏 KV 缓存",
-+        "Memory for the sparse-attention KV blocks Qwen3.8-Flash-Next and Qwen4-35B-A3B read back from the SSD; never below its floor.": "Qwen3.8-Flash-Next 和 Qwen4-35B-A3B 从 SSD 读回的稀疏注意力 KV 块所占用的内存；不会低于其下限。",
++        "Memory for the sparse-attention KV blocks Qwen3.8-Flash-Next and Qwen4-35B-A3B read back from the SSD. A size below its floor is refused.": "Qwen3.8-Flash-Next 和 Qwen4-35B-A3B 从 SSD 读回的稀疏注意力 KV 块所占用的内存。低于其下限的大小会被拒绝。",
 +        "Size": "大小",
 +        "Room on the SSD for earlier prompts, so a long conversation goes on without reading it again. Auto follows the free space.": "SSD 上用于保存先前提示词的空间，让长对话无需重新读取即可继续。“自动”会随可用空间变化。",
 +        "Off": "关闭",
@@ -1032,7 +1040,7 @@ index 0000000..910f4a8
 +        "Every %@ tokens": "每 %@ tokens",
 +        "A token count from %@ up, such as 12K.": "tokens 数，最小为 %@，例如 12K。",
 +        "Keep after stopping": "停止后保留",
-+        "Keep the SSD cache when the model stops so the next session can reuse it.": "模型停止后保留 SSD 缓存，供下次会话复用。",
++        "Keep the SSD cache, encrypted, when the model stops so the next session can reuse it.": "模型停止后保留加密的 SSD 缓存，供下次会话复用。",
 +        "Folder": "文件夹",
 +        "Choose where to store the persistent SSD cache.": "选择持久化 SSD 缓存的存放位置。",
 +        "Turn on “Keep after stopping”.": "请打开“停止后保留”。",
@@ -1114,7 +1122,7 @@ index 0000000..910f4a8
 +        "15 Seconds": "15 秒",
 +        "Seconds, 0 to 15.": "秒数，0 到 15。",
 +        "Max total requests": "最大总请求数",
-+        "A whole number; the server raises one below Max concurrent requests to them. Auto is twice those, at least 32.": "一个整数；服务器会将低于最大并发请求数的值提升到该数。自动为最大并发请求数的两倍，至少 32。",
++        "A whole number up to %@; the server raises one below Max concurrent requests to them. Auto is twice those, at least %@.": "一个不超过 %@ 的整数；服务器会将低于最大并发请求数的值提升到该数。自动为最大并发请求数的两倍，至少 %@。",
 +        "Counts both running and waiting requests. Additional requests are rejected.": "同时计入运行中和等待中的请求。超出的请求会被拒绝。",
 +        "A whole number.": "整数。",
 +        "Request size": "请求大小",
@@ -1234,6 +1242,7 @@ index 0000000..910f4a8
 +        "Show Server Log": "显示服务器日志",
 +        "Show Download Log": "显示下载日志",
 +        "Not running": "未运行",
++        "Waiting for your login shell…": "正在等待你的登录 shell…",
 +        "Stopping…": "正在停止…",
 +        "Restarting…": "正在重启…",
 +        "Switching to %@…": "正在切换到 %@…",
@@ -1396,8 +1405,9 @@ index 0000000..910f4a8
 +        "Start Without Projector": "不带视觉投影器启动",
 +        "Start Without Draft": "不带草稿启动",
 +        "Remove from List": "从列表中移除",
-+        "Another Splash server is using port %@. Stop it, or choose another port in Launch Options › Advanced › Network and Access.": "另一个 Splash 服务器正在使用端口 %@。请停止它，或在“启动选项 › 高级 › 网络与访问”中选择其他端口。",
-+        "Port %@ is in use by another app. Quit that app, or choose another port in Launch Options › Advanced › Network and Access.": "端口 %@ 已被其他应用占用。请退出该应用，或在“启动选项 › 高级 › 网络与访问”中选择其他端口。",
++        "Another Splash server is using port %@. Stop it": "另一个 Splash 服务器正在使用端口 %@。请停止它",
++        "Port %@ is in use by another app. Quit that app": "端口 %@ 已被其他应用占用。请退出该应用",
++        ", or choose another port in Launch Options › Advanced › Network and Access.": "，或在“启动选项 › 高级 › 网络与访问”中选择其他端口。",
 +        "It needs %@ of memory but the memory limit is ": "需要 %@ 的内存，但内存上限为 ",
 +        "%@. Raise the memory limit in Launch Options.": "%@。请在“启动选项”中提高内存上限。",
 +        "It needs %@ of memory but this Mac can give it ": "需要 %@ 的内存，但这台 Mac 只能提供 ",
@@ -1420,7 +1430,6 @@ index 0000000..910f4a8
 +        "Cancelled": "已取消",
 +        "Ended": "已结束",
 +        "%@ is answering %@ requests.": "%@ 正在回答 %@ 个请求。",
-+        "Another Splash server is using port %@.": "另一个 Splash 服务器正在使用端口 %@。",
 +        "Splash couldn’t get the Loop adapter. ": "Splash 无法获取 Loop 适配器。",
 +        "The log has the details.": "详情请查看日志。",
 +        "Splash couldn’t get the Loop adapter: %@": "Splash 无法获取 Loop 适配器：%@",
@@ -1437,6 +1446,11 @@ index 0000000..910f4a8
 +        "Couldn’t download %@ for %@": "无法为 %@ 下载 %@",
 +        "Check Again": "重新检查",
 +        "Splash couldn’t delete %@": "Splash 无法删除 %@",
++        "Splash couldn’t read your login shell’s settings": "Splash 无法读取你的登录 shell 设置",
++        "It took longer than %@ seconds to start. Splash uses its default folders, ": "启动耗时超过 %@ 秒。Splash 使用其默认文件夹，",
++        "and no Hugging Face token or proxy the shell sets. To try again, quit Splash and open it again.": "也没有 shell 设置的 Hugging Face 令牌或代理。请退出 Splash 并重新打开以重试。",
++        "Splash deleted %@ of old SSD cache": "Splash 已删除 %@ 的旧 SSD 缓存",
++        "Earlier versions kept it unencrypted. Your chats and models are untouched. The next reply in a long chat takes longer once.": "旧版本未加密保存。你的聊天和模型未受影响。长聊天中的下一次回复会慢一次。",
 +        "%@ · Files missing": "%@ · 文件缺失",
 +        "%@: files are gone from %@. Download it again, or connect the disk it was on.": "%@：文件已从 %@ 丢失。请重新下载，或连接它所在的磁盘。",
 +        "%@ is installed text only": "%@ 以仅文本方式安装",
@@ -1585,6 +1599,8 @@ index 0000000..910f4a8
 +        "the model": "模型",
 +        "It needs %@ of disk space, %@ more than is free. ": "需要 %@ 的磁盘空间，比可用空间多 %@。",
 +        "Restore Defaults": "恢复默认值",
++        "Start when Splash opens": "启动时打开",
++        "Starts the last model you picked each time Splash opens, after an update too.": "每次 Splash 打开时启动你上次选择的模型，更新后也如此。",
 +        "The model running answers %@ requests at once, which leaves %@ of context; 4 would leave %@.": "正在运行的模型同时处理 %@ 个请求，因此上下文为 %@；若为 4 个则上下文为 %@。",
 +        "This Mac’s memory holds %@, of the %@ requests the model running may answer; more wait for memory.": "这台 Mac 的内存可同时容纳 %@，模型运行最多可应答 %@ 个请求；多余的等待内存。",
 +        "The model running has the SSD cache off: %@.": "正在运行的模型已关闭 SSD 缓存：%@。",
@@ -1672,7 +1688,7 @@ index 0000000..910f4a8
 +    @Entry var language: String = L10n.language
 +}
 diff --git a/app/Sources/Splash/LaunchOptions.swift b/app/Sources/Splash/LaunchOptions.swift
-index 2ab51b1..4f86465 100644
+index a4438bb..d20f2c9 100644
 --- a/app/Sources/Splash/LaunchOptions.swift
 +++ b/app/Sources/Splash/LaunchOptions.swift
 @@ -2,6 +2,7 @@ import SwiftUI
@@ -1683,7 +1699,7 @@ index 2ab51b1..4f86465 100644
      @State var advanced = false
      @State var expanded: Set<LaunchOption.Section> = []
      @State var more = false
-@@ -18,7 +19,7 @@ struct LaunchOptions: View {
+@@ -19,7 +20,7 @@ struct LaunchOptions: View {
              if state.server.phase == .ready, let concurrency = state.server.concurrency {
                  ConcurrencyNote(concurrency: concurrency)
              }
@@ -1692,7 +1708,7 @@ index 2ab51b1..4f86465 100644
                            count: groups.reduce(0) { $0 + $1.count })
                  .background(ViewAnchor { row.view = $0 })
              if advanced {
-@@ -27,7 +28,7 @@ struct LaunchOptions: View {
+@@ -28,7 +29,7 @@ struct LaunchOptions: View {
                      let open = Binding(get: { expanded.contains(section) }, set: { show in
                          if show { expanded.insert(section) } else { expanded.remove(section) }
                      })
@@ -1701,7 +1717,7 @@ index 2ab51b1..4f86465 100644
                          .padding(.leading, 14)
                      if open.wrappedValue {
                          ForEach(group.rows) { option in
-@@ -37,7 +38,7 @@ struct LaunchOptions: View {
+@@ -38,7 +39,7 @@ struct LaunchOptions: View {
                                  VStack(alignment: .leading, spacing: 12) {
                                      OptionRow(option: option, family: family)
                                      OptionRow(option: cache, family: family)
@@ -1710,7 +1726,7 @@ index 2ab51b1..4f86465 100644
                                          .padding(.leading, 18)
                                  }
                                  .padding(.leading, 42)
-@@ -53,12 +54,12 @@ struct LaunchOptions: View {
+@@ -54,12 +55,12 @@ struct LaunchOptions: View {
              }
          } header: {
              HStack(alignment: .firstTextBaseline) {
@@ -1719,13 +1735,13 @@ index 2ab51b1..4f86465 100644
                  Spacer()
                  // Laid out while hidden, so that the header keeps its height.
                  let defaults = state.options.defaults(for: family)
-                 let changed = state.options != defaults
--                Button("Restore Defaults") { state.options = defaults }
-+                Button(L("Restore Defaults")) { state.options = defaults }
-                     .buttonStyle(.hover)
-                     .foregroundStyle(.tint)
-                     .font(.callout)
-@@ -98,12 +99,12 @@ struct LaunchOptions: View {
+                 let changed = state.options != defaults || state.startsLastModel
+-                Button("Restore Defaults") {
++                Button(L("Restore Defaults")) {
+                     state.options = defaults
+                     state.startsLastModel = false
+                 }
+@@ -102,12 +103,12 @@ struct LaunchOptions: View {
          var preview: String? {
              switch id {
              case .main: nil
@@ -1744,7 +1760,18 @@ index 2ab51b1..4f86465 100644
              }
          }
      }
-@@ -149,7 +150,7 @@ private struct LanesCostNote: View {
+@@ -157,8 +158,8 @@ private struct StartsLastModelRow: View {
+     var body: some View {
+         @Bindable var state = state
+         Toggle(isOn: $state.startsLastModel) {
+-            OptionLabel(title: "Start when Splash opens",
+-                        help: "Starts the last model you picked each time Splash opens, after an update too.")
++            OptionLabel(title: LTitle("Start when Splash opens"),
++                        help: L("Starts the last model you picked each time Splash opens, after an update too."))
+         }
+         .environment(\.optionRowHovered, hovered)
+         .environment(\.optionRowModified, state.startsLastModel)
+@@ -171,7 +172,7 @@ private struct LanesCostNote: View {
      let cost: Server.LanesCost
  
      var body: some View {
@@ -1753,7 +1780,7 @@ index 2ab51b1..4f86465 100644
                systemImage: "info.circle")
              .font(.callout)
              .foregroundStyle(.secondary)
-@@ -165,7 +166,7 @@ private struct ConcurrencyNote: View {
+@@ -187,7 +188,7 @@ private struct ConcurrencyNote: View {
          if let first = concurrency.typical.first {
              let held = ["\(first.requests) \(first.requests == 1 ? "request" : "requests") of \(first.context / 1024)K tokens at once"]
                  + concurrency.typical.dropFirst().map { "\($0.requests) of \($0.context / 1024)K" }
@@ -1762,7 +1789,7 @@ index 2ab51b1..4f86465 100644
                    systemImage: "info.circle")
                  .font(.callout)
                  .foregroundStyle(.secondary)
-@@ -179,7 +180,7 @@ private struct CacheOffNote: View {
+@@ -201,7 +202,7 @@ private struct CacheOffNote: View {
      let reason: String
  
      var body: some View {
@@ -1771,7 +1798,7 @@ index 2ab51b1..4f86465 100644
              .font(.callout)
              .foregroundStyle(.secondary)
              .symbolRenderingMode(.multicolor)
-@@ -213,7 +214,7 @@ private struct OptionLabel: View {
+@@ -235,7 +236,7 @@ private struct OptionLabel: View {
                  Circle()
                      .fill(.tint)
                      .frame(width: 6, height: 6)
@@ -1780,7 +1807,7 @@ index 2ab51b1..4f86465 100644
                      .accessibilityHidden(true)
              }
              Button { shown.toggle() } label: {
-@@ -225,7 +226,7 @@ private struct OptionLabel: View {
+@@ -247,7 +248,7 @@ private struct OptionLabel: View {
              .animation(Motion.quick, value: visible)
              // A dimmed option still explains itself.
              .environment(\.isEnabled, true)
@@ -1789,7 +1816,7 @@ index 2ab51b1..4f86465 100644
              .popover(isPresented: $shown, arrowEdge: .bottom) {
                  VStack(alignment: .leading, spacing: 6) {
                      Text(help)
-@@ -262,7 +263,7 @@ private struct SamplingRows: View {
+@@ -284,7 +285,7 @@ private struct SamplingRows: View {
      var body: some View {
          let values = Sampling.values(state.options["--sampling-default"])
          ForEach(Sampling.main) { row($0).padding(.leading, 42) }
@@ -1798,7 +1825,7 @@ index 2ab51b1..4f86465 100644
                           count: Sampling.more.count { values[$0.name] != nil }, scroll: scroll)
              .padding(.leading, 42)
          if more {
-@@ -318,7 +319,7 @@ private struct OptionRow: View {
+@@ -341,7 +342,7 @@ private struct OptionRow: View {
                  case .folder:
                      FolderRow(title: option.title, help: option.help, value: value)
                  case .secret:
@@ -1807,7 +1834,7 @@ index 2ab51b1..4f86465 100644
                              takes: takes, secure: true, value: $state.options.apiKey, left: state.keepKey)
                          .disabled(state.keyProblem != nil)
                  }
-@@ -364,9 +365,9 @@ private struct ChoicePicker: View {
+@@ -387,9 +388,9 @@ private struct ChoicePicker: View {
          let typed = value.flatMap { value in
              choices.contains { $0.value == value } ? nil : custom.map { PopupItem(id: value, title: $0.title(value)) }
          }
@@ -1819,7 +1846,7 @@ index 2ab51b1..4f86465 100644
          let shown = (items.first { $0.id == value } ?? items.first { $0.id == Self.none })?.title ?? ""
          OptionLabeled(title: title, help: help) {
              let menu = PopupMenu(items: items, chosen: value ?? Self.none) { choice in
-@@ -458,13 +459,13 @@ private struct FolderRow: View {
+@@ -481,13 +482,13 @@ private struct FolderRow: View {
          OptionLabeled(title: title, help: help) {
              HStack {
                  Spacer(minLength: 0)
@@ -1835,7 +1862,7 @@ index 2ab51b1..4f86465 100644
                  }
                  Button {
                      let panel = NSOpenPanel()
-@@ -473,7 +474,7 @@ private struct FolderRow: View {
+@@ -496,7 +497,7 @@ private struct FolderRow: View {
                      panel.canCreateDirectories = true
                      if panel.runModal() == .OK, let url = panel.url { value = url.path }
                  } label: {
@@ -1844,7 +1871,7 @@ index 2ab51b1..4f86465 100644
                  }
                  .buttonStyle(.hoverFlush)
              }
-@@ -512,9 +513,9 @@ private struct CustomValueSheet: View {
+@@ -535,9 +536,9 @@ private struct CustomValueSheet: View {
              focused = true
          }
          .toolbar {
@@ -2093,10 +2120,10 @@ index f9f06c2..ff992d8 100644
      }
  }
 diff --git a/app/Sources/Splash/Preferences.swift b/app/Sources/Splash/Preferences.swift
-index 0c508c1..f6847b8 100644
+index 6400a51..6ca2062 100644
 --- a/app/Sources/Splash/Preferences.swift
 +++ b/app/Sources/Splash/Preferences.swift
-@@ -289,7 +289,7 @@ struct LaunchOption: Identifiable, Sendable {
+@@ -294,7 +294,7 @@ struct LaunchOption: Identifiable, Sendable {
      /// under the option's own name for it where it is none of them.
      func choices(for family: ModelFamily) -> [(value: String?, title: String)] {
          guard case .choice(let standard, let all, _) = kind else { return [] }
@@ -2105,8 +2132,8 @@ index 0c508c1..f6847b8 100644
          let choices = (levels ?? all.filter { family.takes(flag, $0.value) })
              .map { (value: $0.value == family.standard(flag) ? nil : $0.value, title: $0.title) }
          return choices.contains { $0.value == nil } ? choices : [(value: nil, title: standard)] + choices
-@@ -326,25 +326,43 @@ struct ModelReasoning: Decodable, Hashable, Sendable {
-         case thinks, efforts, standard = "default"
+@@ -334,12 +334,32 @@ struct ModelReasoning: Decodable, Hashable, Sendable {
+         case thinks, efforts, standard = "default", off
      }
  
 +    /// The effort's name in English, which each menu wraps in the format it shows.
@@ -2123,24 +2150,25 @@ index 0c508c1..f6847b8 100644
 +        }
 +    }
 +
-     /// The menus' choices, from the most effort to none; medium stands for all that render alike.
+     /// The menus' choices, from the most effort to none, where the model takes that; medium stands for all that render alike.
      var levels: [(value: String, title: String)] {
 -        (efforts.isEmpty ? [(value: "medium", title: "Thinking")] : efforts.reversed().map { (value: $0, title: Self.title($0)) })
 +        (efforts.isEmpty ? [(value: "medium", title: L("Thinking"))] : efforts.reversed().map { (value: $0, title: Self.title($0)) })
-             + [(value: "none", title: Self.title("none"))]
+             + (off == false ? [] : [(value: "none", title: Self.title("none"))])
      }
  
 +    /// The same choices with the English hint, as the launch options' menus show them.
 +    var optionLevels: [(value: String, title: String)] {
 +        (efforts.isEmpty ? [(value: "medium", title: LTitle("Thinking"))] : efforts.reversed().map { (value: $0, title: Self.optionTitle($0)) })
-+            + [(value: "none", title: Self.optionTitle("none"))]
++            + (off == false ? [] : [(value: "none", title: Self.optionTitle("none"))])
 +    }
 +
      /// The effort of `levels` that a request naming none gets; nil where that is none of them.
      var initial: String? { thinks == false ? "none" : efforts.isEmpty ? "medium" : standard }
  
-     /// What `levels` lists `effort` as: any that turns on a thinking that is only on or off, as medium.
-     func level(_ effort: String) -> String { efforts.isEmpty && effort != "none" ? "medium" : effort }
+@@ -350,13 +370,11 @@ struct ModelReasoning: Decodable, Hashable, Sendable {
+         return efforts.isEmpty ? "medium" : effort
+     }
  
 -    static func title(_ effort: String) -> String {
 -        switch effort {
@@ -2157,7 +2185,7 @@ index 0c508c1..f6847b8 100644
  }
  
  /// What the models of one family make of the launch options, as `install/families.py` reports it.
-@@ -422,10 +440,10 @@ struct ModelFamily: Decodable, Equatable, Sendable {
+@@ -439,10 +457,10 @@ struct ModelFamily: Decodable, Equatable, Sendable {
      func refusal(_ flag: String, _ value: String) -> String? {
          if flag == "--kv-format" {
              guard !(kvFormats ?? ["int8", "bf16"]).contains(value) else { return nil }
@@ -2170,7 +2198,7 @@ index 0c508c1..f6847b8 100644
      }
  
      /// What to beware of with `value` for the option `flag`, which its models take: a context
-@@ -438,10 +456,10 @@ struct ModelFamily: Decodable, Equatable, Sendable {
+@@ -455,10 +473,10 @@ struct ModelFamily: Decodable, Equatable, Sendable {
  }
  
  extension LaunchOption {
@@ -2183,7 +2211,7 @@ index 0c508c1..f6847b8 100644
  
      static func options(apple7Or8: Bool) -> [LaunchOption] {
          let portOptions: Set<String> = ["--ane-ffn-share", "--ane-ffn-minimum-rows", "--prefill-mode",
-@@ -449,349 +467,349 @@ extension LaunchOption {
+@@ -466,349 +484,349 @@ extension LaunchOption {
          return launchOptions.filter { apple7Or8 || !portOptions.contains($0.flag) }
      }
  
@@ -2310,10 +2338,10 @@ index 0c508c1..f6847b8 100644
 +            requires: [Requirement(L("Choose Auto or a size for “Expert cache”.")) { $0["--expert-memory"] != "off" }]),
          LaunchOption(
 -            flag: "--ple-memory", title: "PLE table",
--            help: "Memory for the per-layer n-gram embedding table of Qwen3.8-Flash-Next and Qwen4-35B-A3B; the rest is read from the SSD. All loads the whole table: 11.5 GB for Qwen4-35B-A3B's 4-bit GGUF, 28.8 GB for Flash-Next's.",
+-            help: "Memory for the per-layer n-gram embedding table of Qwen3.8-Flash-Next and Qwen4-35B-A3B, or the token table of Mistral 5 Nano; the rest is read from the SSD. All loads the whole table: 11.5 GB for Qwen4-35B-A3B's 4-bit GGUF, 28.8 GB for Flash-Next's.",
 -            section: .memory, kind: .choice(standard: "Auto", choices: [("off", "All")], custom: size(example: "2G"))),
 +            flag: "--ple-memory", title: LTitle("PLE table"),
-+            help: L("Memory for the per-layer n-gram embedding table of Qwen3.8-Flash-Next and Qwen4-35B-A3B; the rest is read from the SSD. All loads the whole table: 11.5 GB for Qwen4-35B-A3B's 4-bit GGUF, 28.8 GB for Flash-Next's."),
++            help: L("Memory for the per-layer n-gram embedding table of Qwen3.8-Flash-Next and Qwen4-35B-A3B, or the token table of Mistral 5 Nano; the rest is read from the SSD. All loads the whole table: 11.5 GB for Qwen4-35B-A3B's 4-bit GGUF, 28.8 GB for Flash-Next's."),
 +            section: .memory, kind: .choice(standard: LTitle("Auto"), choices: [("off", LTitle("All"))], custom: size(example: "2G"))),
          LaunchOption(
 -            flag: "--ple-file-cache", title: "PLE file cache",
@@ -2326,10 +2354,10 @@ index 0c508c1..f6847b8 100644
 +            requires: [Requirement(L("Choose Auto or a size for “PLE table”.")) { $0["--ple-memory"] != "off" }]),
          LaunchOption(
 -            flag: "--sparse-kv-memory", title: "Sparse KV cache",
--            help: "Memory for the sparse-attention KV blocks Qwen3.8-Flash-Next and Qwen4-35B-A3B read back from the SSD; never below its floor.",
+-            help: "Memory for the sparse-attention KV blocks Qwen3.8-Flash-Next and Qwen4-35B-A3B read back from the SSD. A size below its floor is refused.",
 -            section: .memory, kind: .choice(standard: "Auto", choices: [], custom: size(example: "1200M")),
 +            flag: "--sparse-kv-memory", title: LTitle("Sparse KV cache"),
-+            help: L("Memory for the sparse-attention KV blocks Qwen3.8-Flash-Next and Qwen4-35B-A3B read back from the SSD; never below its floor."),
++            help: L("Memory for the sparse-attention KV blocks Qwen3.8-Flash-Next and Qwen4-35B-A3B read back from the SSD. A size below its floor is refused."),
 +            section: .memory, kind: .choice(standard: LTitle("Auto"), choices: [], custom: size(example: "1200M")),
              requires: [ssdCache]),
 -    ]
@@ -2375,9 +2403,9 @@ index 0c508c1..f6847b8 100644
              requires: [ssdCache]),
          LaunchOption(
 -            flag: "--persistent-cache", title: "Keep after stopping",
--            help: "Keep the SSD cache when the model stops so the next session can reuse it.",
+-            help: "Keep the SSD cache, encrypted, when the model stops so the next session can reuse it.",
 +            flag: "--persistent-cache", title: LTitle("Keep after stopping"),
-+            help: L("Keep the SSD cache when the model stops so the next session can reuse it."),
++            help: L("Keep the SSD cache, encrypted, when the model stops so the next session can reuse it."),
              section: .cache, kind: .toggle(on: true), requires: [ssdCache]),
          LaunchOption(
 -            flag: "--cache-dir", title: "Folder",
@@ -2611,10 +2639,10 @@ index 0c508c1..f6847b8 100644
 +            help: L("Counts both running and waiting requests. Additional requests are rejected."),
              section: .requests,
 -            kind: .choice(standard: "Auto", choices: [],
--                          custom: Value(prompt: "64", message: "A whole number; the server raises one below Max concurrent requests to them. Auto is twice those, at least \(ServeSettings.leastQueueSize).",
+-                          custom: Value(prompt: "64", message: "A whole number up to \(ServeSettings.mostQueueSize.formatted()); the server raises one below Max concurrent requests to them. Auto is twice those, at least \(ServeSettings.leastQueueSize).",
 +            kind: .choice(standard: LTitle("Auto"), choices: [],
-+                          custom: Value(prompt: "64", message: L("A whole number; the server raises one below Max concurrent requests to them. Auto is twice those, at least \(ServeSettings.leastQueueSize)."),
-                                         parse: whole()))),
++                          custom: Value(prompt: "64", message: L("A whole number up to %@; the server raises one below Max concurrent requests to them. Auto is twice those, at least %@.", ServeSettings.mostQueueSize.formatted(), ServeSettings.leastQueueSize),
+                                         parse: whole(upTo: ServeSettings.mostQueueSize)))),
          LaunchOption(
 -            flag: "--max-request-size", title: "Request size",
 -            help: "The largest request body, images and PDFs included.",
@@ -2718,7 +2746,7 @@ index 0c508c1..f6847b8 100644
                parse: { text in
                    let value = text.trimmingCharacters(in: .whitespaces).uppercased().replacing(/\s+/, with: "")
                    return value.wholeMatch(of: /\d+(\.\d+)?[KMG]|\d{7,}/) != nil ? value : nil
-@@ -839,25 +857,25 @@ enum Sampling {
+@@ -856,25 +874,25 @@ enum Sampling {
      }
  
      /// Those shown first, whose defaults a model's family publishes.
@@ -2755,18 +2783,19 @@ index 0c508c1..f6847b8 100644
  
      /// The settings kept in `stored`, the option's value, by name.
      static func values(_ stored: String?) -> [String: String] {
-@@ -886,8 +904,8 @@ enum Sampling {
+@@ -903,9 +921,9 @@ enum Sampling {
      /// What `setting`'s empty field shows: the value `family` gives it, or that the model's default applies.
      static func placeholder(_ setting: Setting, _ family: ModelFamily) -> String {
-         guard main.contains(where: { $0.name == setting.name }) else { return setting.neutral }
--        guard let value = family.sampling?[setting.name] else { return "Model’s Default" }
+         guard let value = family.sampling?[setting.name] else {
+-            return main.contains { $0.name == setting.name } ? "Model’s Default" : setting.neutral
++            return main.contains { $0.name == setting.name } ? L("Model’s Default") : setting.neutral
+         }
 -        if setting.name == "top_k", value <= 0 { return "Off" }
-+        guard let value = family.sampling?[setting.name] else { return L("Model’s Default") }
 +        if setting.name == "top_k", value <= 0 { return L("Off") }
          return Int(exactly: value).map(String.init) ?? String(value)
      }
  }
-@@ -895,7 +913,7 @@ enum Sampling {
+@@ -913,7 +931,7 @@ enum Sampling {
  /// `--gpu-share`, in percent; the lowest preset is the server's LEAST_GPU_SHARE_PERCENT.
  enum GpuShare {
      static let least = 50
@@ -2775,7 +2804,7 @@ index 0c508c1..f6847b8 100644
  }
  
  /// `--cache-history-spacing`, in tokens: serve_options.py's default and floor, which a test holds these to.
-@@ -919,7 +937,7 @@ enum ContextLength {
+@@ -937,7 +955,7 @@ enum ContextLength {
  
      /// A length as the menu names it: 32K tokens, 1M tokens, 100,000 tokens.
      static func title(_ tokens: Int) -> String {
@@ -2784,7 +2813,7 @@ index 0c508c1..f6847b8 100644
      }
  
      /// A length in short: 32K, 1M, 100,000.
-@@ -929,26 +947,26 @@ enum ContextLength {
+@@ -947,26 +965,26 @@ enum ContextLength {
  
      /// A length as it is typed, which `parse` reads back: 32K, 1M, 100000.
      static func text(_ tokens: Int) -> String {
@@ -2818,7 +2847,7 @@ index 0c508c1..f6847b8 100644
      }
  
      /// The most context `splash serve` takes, its MAX_CONTEXT_TOKENS, which a test holds this to.
-@@ -971,12 +989,12 @@ struct Keychain: Sendable {
+@@ -997,12 +1015,12 @@ struct Keychain: KeyStore {
      static let app = Keychain(service: "Splash")
  
      let service: String
@@ -2834,7 +2863,7 @@ index 0c508c1..f6847b8 100644
  
      private var query: [CFString: Any] {
 diff --git a/app/Sources/Splash/Runtime.swift b/app/Sources/Splash/Runtime.swift
-index f2c2d5d..1c69ec6 100644
+index f680bbe..6b470b4 100644
 --- a/app/Sources/Splash/Runtime.swift
 +++ b/app/Sources/Splash/Runtime.swift
 @@ -68,7 +68,7 @@ struct Runtime: Sendable {
@@ -2847,7 +2876,7 @@ index f2c2d5d..1c69ec6 100644
  
      /// The command line of `splash ARGUMENTS`.
 diff --git a/app/Sources/Splash/Server.swift b/app/Sources/Splash/Server.swift
-index fddaa3f..9d6a06c 100644
+index 57a48e9..fff26cd 100644
 --- a/app/Sources/Splash/Server.swift
 +++ b/app/Sources/Splash/Server.swift
 @@ -22,13 +22,13 @@ final class Server {
@@ -2903,7 +2932,7 @@ index fddaa3f..9d6a06c 100644
      private(set) var model: String?
      /// The start to make once the model stopping has stopped.
      private var queued: (model: String, settings: ServeSettings)?
-@@ -287,7 +287,7 @@ final class Server {
+@@ -291,7 +291,7 @@ final class Server {
                      self.fetchAdapter(model, from: start)
                  })
          } catch {
@@ -2912,7 +2941,7 @@ index fddaa3f..9d6a06c 100644
          }
      }
  
-@@ -312,7 +312,7 @@ final class Server {
+@@ -316,7 +316,7 @@ final class Server {
                  exited: { [weak self] in self?.fetched($0, model: model, from: start) }
              )
          } catch {
@@ -2921,7 +2950,7 @@ index fddaa3f..9d6a06c 100644
          }
      }
  
-@@ -329,7 +329,7 @@ final class Server {
+@@ -333,7 +333,7 @@ final class Server {
                  exited: { [weak self] in self?.exited($0) }
              )
          } catch {
@@ -2930,7 +2959,7 @@ index fddaa3f..9d6a06c 100644
              return
          }
          let pid = child!.pid
-@@ -365,7 +365,7 @@ final class Server {
+@@ -369,7 +369,7 @@ final class Server {
          guard finishedChild() else { return }
          if status != 0 {
              let reason = adapterFailure.map { Installer.problem($0, model: settings["--loop-adapter"] ?? "") }
@@ -2939,24 +2968,23 @@ index fddaa3f..9d6a06c 100644
          } else {
              step = .starting
              stepSince = .now
-@@ -414,9 +414,9 @@ final class Server {
+@@ -418,7 +418,7 @@ final class Server {
              return problem(failure, port: port, autoWeights: autoWeights)
          }
-         if let holder, holder != pid {
--            return "Another Splash server is using port \(port). Stop it, or choose another port in Launch Options › Advanced › Network and Access."
-+            return L("Another Splash server is using port %@. Stop it, or choose another port in Launch Options › Advanced › Network and Access.", port)
-         }
+         if let holder, holder != pid { return portTaken(port, bySplash: true) }
 -        return "It stopped unexpectedly. The log has the details."
 +        return L("It stopped unexpectedly. The log has the details.")
      }
  
      /// The change of options that would let the failed start start, nil where none can be told; `memory` is in GB.
-@@ -440,44 +440,44 @@ final class Server {
+@@ -442,45 +442,45 @@ final class Server {
      }
  
-     nonisolated static func portTaken(_ port: Int) -> String {
--        "Port \(port) is in use by another app. Quit that app, or choose another port in Launch Options › Advanced › Network and Access."
-+        L("Port %@ is in use by another app. Quit that app, or choose another port in Launch Options › Advanced › Network and Access.", port)
+     nonisolated static func portTaken(_ port: Int, bySplash: Bool = false) -> String {
+-        (bySplash ? "Another Splash server is using port \(port). Stop it" : "Port \(port) is in use by another app. Quit that app")
+-            + ", or choose another port in Launch Options › Advanced › Network and Access."
++        (bySplash ? L("Another Splash server is using port %@. Stop it", port) : L("Port %@ is in use by another app. Quit that app", port))
++            + L(", or choose another port in Launch Options › Advanced › Network and Access.")
      }
  
      /// The failure in the words of the launch options; `autoWeights` where Weights: Auto is still an option.
@@ -3012,7 +3040,7 @@ index fddaa3f..9d6a06c 100644
          case ("configuration", _):
              return refusedOption(failure.message) ?? failure.message
          default:
-@@ -490,7 +490,7 @@ final class Server {
+@@ -493,7 +493,7 @@ final class Server {
          guard let refusal = message.wholeMatch(of: /argument (--[a-z0-9-]+): (.+)/),
                let option = LaunchOption.all.first(where: { $0.flag == refusal.1 })
          else { return nil }
@@ -3021,7 +3049,7 @@ index fddaa3f..9d6a06c 100644
      }
  
      private func follow(_ pid: pid_t) async {
-@@ -733,9 +733,9 @@ struct LiveRequest: Equatable, Identifiable {
+@@ -745,9 +745,9 @@ struct LiveRequest: Equatable, Identifiable {
  
      nonisolated static func stage(phase: String?, read: Int, written: Int) -> Stage {
          switch phase {
@@ -3035,11 +3063,11 @@ index fddaa3f..9d6a06c 100644
          default: .answering(written)
          }
 diff --git a/app/Sources/Splash/ServerView.swift b/app/Sources/Splash/ServerView.swift
-index bf8f165..a7fa3c1 100644
+index b77df54..882b63c 100644
 --- a/app/Sources/Splash/ServerView.swift
 +++ b/app/Sources/Splash/ServerView.swift
-@@ -57,13 +57,13 @@ private struct ServerSections: View {
-                 || state.installer.running || state.keyProblem != nil || !awaitingVision.isEmpty || !awaitingDraft.isEmpty {
+@@ -59,25 +59,25 @@ private struct ServerSections: View {
+                 || plainCacheDeleted > 0 || state.shellCutShort {
                  GroupedSection {
                      if let problem = state.keyProblem {
 -                        NoticeRow(title: "Splash can’t use its API key",
@@ -3049,6 +3077,15 @@ index bf8f165..a7fa3c1 100644
 +                                  message: L("The Keychain says: %@ Allow Splash to use it, then try again.", problem),
 +                                  action: (L("Try Again"), state.retryKey))
                      }
+                     if state.shellCutShort {
+-                        NoticeRow(title: "Splash couldn’t read your login shell’s settings",
+-                                  message: "It took longer than \(Runtime.shellLimit.components.seconds) seconds to start. Splash uses its default folders, "
+-                                      + "and no Hugging Face token or proxy the shell sets. To try again, quit Splash and open it again.",
++                        NoticeRow(title: L("Splash couldn’t read your login shell’s settings"),
++                                  message: L("It took longer than %@ seconds to start. Splash uses its default folders, ", Runtime.shellLimit.components.seconds)
++                                      + L("and no Hugging Face token or proxy the shell sets. To try again, quit Splash and open it again."),
+                                   dismiss: { state.shellCutShort = false })
+                     }
                      if case .failed(let message) = state.server.phase, let model = state.server.model {
                          // Offers what its failure says would help.
 -                        NoticeRow(title: "\(state.displayName(of: model)) ran into a problem", message: message,
@@ -3056,7 +3093,15 @@ index bf8f165..a7fa3c1 100644
                                    log: .server, dismiss: state.server.dismissFailure,
                                    action: state.server.remedy.map { remedy in (remedy.title, { state.retry(model, with: remedy) }) })
                      }
-@@ -72,21 +72,21 @@ private struct ServerSections: View {
+                     if plainCacheDeleted > 0 {
+-                        NoticeRow(quietSymbol: "lock", title: "Splash deleted \(Format.size(plainCacheDeleted)) of old SSD cache",
+-                                  message: "Earlier versions kept it unencrypted. Your chats and models are untouched. The next reply in a long chat takes longer once.",
++                        NoticeRow(quietSymbol: "lock", title: L("Splash deleted %@ of old SSD cache", Format.size(plainCacheDeleted)),
++                                  message: L("Earlier versions kept it unencrypted. Your chats and models are untouched. The next reply in a long chat takes longer once."),
+                                   dismiss: state.server.dismissPlainCacheDeleted)
+                     }
+                     if warming { WarmupRow() }
+@@ -85,21 +85,21 @@ private struct ServerSections: View {
                          let name = state.displayName(of: failure.model)
                          switch state.installer.work {
                          case .download:
@@ -3085,7 +3130,7 @@ index bf8f165..a7fa3c1 100644
                                        dismiss: state.installer.dismiss)
                          }
                      }
-@@ -95,21 +95,21 @@ private struct ServerSections: View {
+@@ -108,21 +108,21 @@ private struct ServerSections: View {
                      }
                      ForEach(awaitingVision) { model in
                          // One download at a time, and the model that runs is updated once stopped.
@@ -3115,7 +3160,7 @@ index bf8f165..a7fa3c1 100644
                      }
                      if state.installer.running { DownloadRow() }
                  } header: {
-@@ -123,7 +123,7 @@ private struct ServerSections: View {
+@@ -136,7 +136,7 @@ private struct ServerSections: View {
                      }
                      ForEach(incomplete) { IncompleteRow(model: $0) }
                  } header: {
@@ -3124,7 +3169,7 @@ index bf8f165..a7fa3c1 100644
                  } footer: {
                      if !first { otherModels }
                  }
-@@ -137,10 +137,10 @@ private struct ServerSections: View {
+@@ -150,10 +150,10 @@ private struct ServerSections: View {
                                   lead: first && !state.installer.running && !state.findingCachedModels && variant == suggestions.first)
                  }
              } header: {
@@ -3137,7 +3182,7 @@ index bf8f165..a7fa3c1 100644
                  }
                  if first { otherModels }
              }
-@@ -171,11 +171,11 @@ private struct ServerSections: View {
+@@ -184,11 +184,11 @@ private struct ServerSections: View {
      private var otherModels: some View {
          HStack(spacing: 4) {
              // "Another" only beside the suggested models.
@@ -3151,7 +3196,7 @@ index bf8f165..a7fa3c1 100644
                  .disabled(!state.ready)
          }
          .buttonStyle(.hover)
-@@ -189,8 +189,8 @@ private struct ServerSections: View {
+@@ -202,8 +202,8 @@ private struct ServerSections: View {
          panel.canChooseFiles = true
          panel.canChooseDirectories = true
          panel.allowedContentTypes = [.folder] + (UTType(filenameExtension: "gguf").map { [$0] } ?? [])
@@ -3162,7 +3207,7 @@ index bf8f165..a7fa3c1 100644
          guard panel.runModal() == .OK, let url = panel.url else { return }
          state.addLocal(url)
      }
-@@ -200,7 +200,7 @@ private struct ServerSections: View {
+@@ -213,7 +213,7 @@ private struct ServerSections: View {
      private var findingModels: some View {
          HStack(spacing: 6) {
              ProgressView().controlSize(.small)
@@ -3171,7 +3216,7 @@ index bf8f165..a7fa3c1 100644
          }
          .font(.body)
          .foregroundStyle(.secondary)
-@@ -260,23 +260,23 @@ private struct ControlBar: View {
+@@ -273,23 +273,23 @@ private struct ControlBar: View {
          switch server.phase {
          case .starting:
              // The step, with its seconds once it takes long enough to wonder about.
@@ -3202,7 +3247,7 @@ index bf8f165..a7fa3c1 100644
          default:
              Text(state.serverStatus.phrase)
          }
-@@ -287,31 +287,31 @@ private struct ControlBar: View {
+@@ -300,31 +300,31 @@ private struct ControlBar: View {
          switch server.phase {
          case .stopped, .failed:
              Button { if let model = state.selection { state.start(model) } } label: {
@@ -3242,7 +3287,7 @@ index bf8f165..a7fa3c1 100644
                  }
              }
          }
-@@ -346,7 +346,7 @@ private struct ActivitySection: View {
+@@ -359,7 +359,7 @@ private struct ActivitySection: View {
              RequestLog(requests: state.server.requests, totals: RequestLog.totals(state.server.activity, requests: state.server.requests),
                         open: advanced)
          } header: {
@@ -3251,7 +3296,7 @@ index bf8f165..a7fa3c1 100644
          }
      }
  }
-@@ -361,13 +361,13 @@ private struct ActivityFigures: View {
+@@ -374,13 +374,13 @@ private struct ActivityFigures: View {
          let latency = activity.firstToken.map(Format.latency)
          let memory = activity.memory.map { Format.parts(Format.memory($0)) }
          HStack(spacing: 0) {
@@ -3272,7 +3317,7 @@ index bf8f165..a7fa3c1 100644
          }
          .padding(.vertical, 6)
          .animation(Motion.settle, value: activity)
-@@ -382,12 +382,12 @@ struct RequestLog: View {
+@@ -395,12 +395,12 @@ struct RequestLog: View {
      @State var open = false
  
      var body: some View {
@@ -3287,7 +3332,7 @@ index bf8f165..a7fa3c1 100644
                      }
                      ForEach(requests) { request in
                          RequestRow(request: request)
-@@ -408,9 +408,9 @@ struct RequestLog: View {
+@@ -421,9 +421,9 @@ struct RequestLog: View {
      static func totals(_ activity: Server.Activity, requests: [ServedRequest]) -> String? {
          guard activity.served > 0 || !requests.isEmpty else { return nil }
          let running = requests.count(where: \.running)
@@ -3300,7 +3345,7 @@ index bf8f165..a7fa3c1 100644
          return parts.joined(separator: " · ")
      }
  }
-@@ -425,9 +425,9 @@ private struct RequestRow: View {
+@@ -438,9 +438,9 @@ private struct RequestRow: View {
              if let end = request.end {
                  switch end.outcome {
                  case .cancelled:
@@ -3312,7 +3357,7 @@ index bf8f165..a7fa3c1 100644
                  case .error:
                      Image(systemName: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor).font(.system(size: 11))
                      Text(end.message ?? "").foregroundStyle(.secondary)
-@@ -436,20 +436,20 @@ private struct RequestRow: View {
+@@ -449,20 +449,20 @@ private struct RequestRow: View {
                      Text(Self.facts(end)).foregroundStyle(.secondary)
                  }
              } else if request.gone {
@@ -3338,7 +3383,7 @@ index bf8f165..a7fa3c1 100644
                  }
              }
          }
-@@ -460,23 +460,23 @@ private struct RequestRow: View {
+@@ -473,23 +473,23 @@ private struct RequestRow: View {
          .help(request.end?.raw ?? "")
          .contextMenu {
              if let line = request.end?.raw {
@@ -3368,7 +3413,7 @@ index bf8f165..a7fa3c1 100644
  }
  
  /// The coding agents to open on the model that runs, in the drawer's terminals, in the folder they
-@@ -487,10 +487,10 @@ private struct AgentsPopup: View {
+@@ -500,10 +500,10 @@ private struct AgentsPopup: View {
  
      var body: some View {
          let folder = state.agentFolder?.lastPathComponent
@@ -3383,7 +3428,7 @@ index bf8f165..a7fa3c1 100644
                    chosen: nil, above: true) { choice in
              if let agent = Agent(rawValue: choice) {
                  state.open(agent)
-@@ -501,14 +501,14 @@ private struct AgentsPopup: View {
+@@ -514,14 +514,14 @@ private struct AgentsPopup: View {
              }
          } label: {
              HStack(spacing: 4) {
@@ -3400,7 +3445,7 @@ index bf8f165..a7fa3c1 100644
      }
  }
  
-@@ -553,15 +553,15 @@ private struct NoticeRow: View {
+@@ -566,15 +566,15 @@ private struct NoticeRow: View {
              }
              Spacer(minLength: 12)
              if let log {
@@ -3419,7 +3464,7 @@ index bf8f165..a7fa3c1 100644
              }
          }
          .padding(.vertical, 4)
-@@ -581,7 +581,7 @@ private struct DownloadRow: View {
+@@ -594,7 +594,7 @@ private struct DownloadRow: View {
                      .font(.headline)
                  Spacer()
                  // A deletion is quick, and cut short it would leave files no one uses.
@@ -3428,7 +3473,7 @@ index bf8f165..a7fa3c1 100644
              }
              if let progress = installer.progress {
                  ProgressView(value: progress.fraction)
-@@ -599,19 +599,19 @@ private struct DownloadRow: View {
+@@ -612,19 +612,19 @@ private struct DownloadRow: View {
          let installer = state.installer
          guard let progress = installer.progress else {
              if let draft = installer.draftProgress {
@@ -3455,7 +3500,7 @@ index bf8f165..a7fa3c1 100644
      }
  }
  
-@@ -624,10 +624,10 @@ private struct WarmupRow: View {
+@@ -637,10 +637,10 @@ private struct WarmupRow: View {
          let server = state.server
          VStack(alignment: .leading, spacing: 8) {
              HStack {
@@ -3468,7 +3513,7 @@ index bf8f165..a7fa3c1 100644
                  }
              }
              if let warmup = server.warmup {
-@@ -654,10 +654,10 @@ private struct ModelRow: View {
+@@ -667,10 +667,10 @@ private struct ModelRow: View {
          let selected = state.selection == model.id
          let files = state.modelFiles[model.id]
          // A projector, which Text only leaves out of the start, says so.
@@ -3483,7 +3528,7 @@ index bf8f165..a7fa3c1 100644
              .compactMap { $0 }.joined(separator: " · ")
          Button { state.selection = model.id } label: {
              HStack(spacing: 8) {
-@@ -693,7 +693,7 @@ private struct ModelRow: View {
+@@ -706,7 +706,7 @@ private struct ModelRow: View {
          }
          .onHover { hovering = $0 }
          .hoverRowAligned()
@@ -3492,7 +3537,7 @@ index bf8f165..a7fa3c1 100644
          .accessibilityValue(phase ?? "")
          .accessibilityAddTraits(selected ? .isSelected : [])
          .help(state.catalog.about(of: model.id) ?? model.id)
-@@ -704,24 +704,24 @@ private struct ModelRow: View {
+@@ -717,24 +717,24 @@ private struct ModelRow: View {
      /// The row menu and right click offer the same per-model choices.
      @ViewBuilder private var actions: some View {
          if model.gguf && model.local {
@@ -3525,7 +3570,7 @@ index bf8f165..a7fa3c1 100644
                  .disabled(!state.canDelete(model.id))
          }
      }
-@@ -743,7 +743,7 @@ private struct ModelRow: View {
+@@ -756,7 +756,7 @@ private struct ModelRow: View {
          }
          return Menu(kind.title) {
              let installed = state.components(kind)
@@ -3534,7 +3579,7 @@ index bf8f165..a7fa3c1 100644
              if let current = selection.wrappedValue, !installed.contains(where: { $0.path == current }) {
                  option(URL(filePath: current).lastPathComponent, current).help(current)
              }
-@@ -751,12 +751,12 @@ private struct ModelRow: View {
+@@ -764,12 +764,12 @@ private struct ModelRow: View {
                  option(item.repo, item.path).help(item.path)
              }
              Divider()
@@ -3551,7 +3596,7 @@ index bf8f165..a7fa3c1 100644
                  .disabled(state.installer.running || !state.ready)
          }
          .disabled(changing || state.removing(model.id))
-@@ -770,11 +770,11 @@ private struct ModelRow: View {
+@@ -783,11 +783,11 @@ private struct ModelRow: View {
          if let path = file.wrappedValue {
              Menu(title) {
                  Text(URL(filePath: path).lastPathComponent).help(path)
@@ -3565,7 +3610,7 @@ index bf8f165..a7fa3c1 100644
          }
      }
  
-@@ -791,7 +791,7 @@ private struct ModelRow: View {
+@@ -804,7 +804,7 @@ private struct ModelRow: View {
              let url = URL(filePath: model.id)
              panel.directoryURL = model.id.hasSuffix(".gguf") ? url.deletingLastPathComponent() : url
          }
@@ -3574,7 +3619,7 @@ index bf8f165..a7fa3c1 100644
          panel.message = message
          guard panel.runModal() == .OK, let url = panel.url else { return }
          file.wrappedValue = url.path
-@@ -800,10 +800,10 @@ private struct ModelRow: View {
+@@ -813,10 +813,10 @@ private struct ModelRow: View {
      /// What the server does with this model, if anything.
      private var phase: String? {
          let server = state.server
@@ -3587,7 +3632,7 @@ index bf8f165..a7fa3c1 100644
          return state.serverStatus.phrase
      }
  }
-@@ -818,14 +818,14 @@ private struct Deletion: ViewModifier {
+@@ -831,14 +831,14 @@ private struct Deletion: ViewModifier {
          content
              // The question goes where its answer no longer could, as a start begun from the menu bar.
              .onChange(of: state.canDelete(model.id)) { _, can in if !can { asks = false } }
@@ -3609,7 +3654,7 @@ index bf8f165..a7fa3c1 100644
              }
      }
  }
-@@ -838,15 +838,15 @@ struct IncompleteRow: View {
+@@ -851,15 +851,15 @@ struct IncompleteRow: View {
  
      func words(_ catalog: Catalog) -> (title: String, message: String) {
          let folder = ((model.missingFrom ?? "") as NSString).abbreviatingWithTildeInPath
@@ -3628,7 +3673,7 @@ index bf8f165..a7fa3c1 100644
              RowMenuButton(trailing: 0) { actions }
          }
          .contextMenu { actions }
-@@ -869,15 +869,15 @@ private struct SuggestedRow: View {
+@@ -882,15 +882,15 @@ private struct SuggestedRow: View {
  
      var body: some View {
          LabeledContent {
@@ -3647,7 +3692,7 @@ index bf8f165..a7fa3c1 100644
                      as [String?]).compactMap { $0 }.joined(separator: " · "))
                      .font(.callout)
                      .foregroundStyle(.secondary)
-@@ -905,7 +905,7 @@ private struct CopyModelID: View {
+@@ -918,7 +918,7 @@ private struct CopyModelID: View {
      let id: String
  
      var body: some View {
@@ -3656,7 +3701,7 @@ index bf8f165..a7fa3c1 100644
      }
  }
  
-@@ -951,23 +951,23 @@ private struct DownloadSheet: View {
+@@ -964,23 +964,23 @@ private struct DownloadSheet: View {
      var body: some View {
          Form {
              Section {
@@ -3685,7 +3730,7 @@ index bf8f165..a7fa3c1 100644
                  }
              }
          }
-@@ -975,18 +975,18 @@ private struct DownloadSheet: View {
+@@ -988,18 +988,18 @@ private struct DownloadSheet: View {
          .frame(width: 480)
          .onAppear { focused = true }
          .toolbar {
@@ -3710,7 +3755,7 @@ index bf8f165..a7fa3c1 100644
      }
  
 diff --git a/app/Sources/Splash/SplashApp.swift b/app/Sources/Splash/SplashApp.swift
-index 5336786..87b3f0a 100644
+index e40e97f..0b646bb 100644
 --- a/app/Sources/Splash/SplashApp.swift
 +++ b/app/Sources/Splash/SplashApp.swift
 @@ -5,12 +5,17 @@ import SwiftUI
@@ -3813,7 +3858,7 @@ index 5336786..87b3f0a 100644
              alert.runModal()
              exit(1)
          }
-@@ -224,10 +231,10 @@ private final class QuitQuestion: NSObject {
+@@ -230,10 +237,10 @@ private final class QuitQuestion: NSObject {
              return
          }
          let alert = NSAlert()
@@ -4093,19 +4138,19 @@ index e8af31d..abca596 100644
        for (const view of views.values()) view.pace?.stop();
        views.clear();
 diff --git a/dev/tests/install/test_completion.py b/dev/tests/install/test_completion.py
-index ab2456a..026654b 100644
+index a2b8bbe..bb60f06 100644
 --- a/dev/tests/install/test_completion.py
 +++ b/dev/tests/install/test_completion.py
-@@ -321,7 +321,7 @@ class CompletionTests(unittest.TestCase):
+@@ -320,7 +320,7 @@ class CompletionTests(unittest.TestCase):
          cases = (
              (
                  ["splash", ""],
--                ["serve", "claude", "codex", "opencode", "hermes", "pi"],
-+                ["serve", "claude", "codex", "opencode", "hermes", "pi", "dsh"],
+-                "serve list remove claude codex opencode hermes pi".split(),
++                "serve list remove claude codex opencode hermes pi dsh".split(),
              ),
              (["splash", "co"], ["codex"]),
              (
-@@ -394,7 +394,7 @@ class CompletionTests(unittest.TestCase):
+@@ -397,7 +397,7 @@ class CompletionTests(unittest.TestCase):
                          ),
                          expected,
                      )
@@ -4114,16 +4159,16 @@ index ab2456a..026654b 100644
                  with self.subTest(shell=shell, agent=agent):
                      self.assertEqual(
                          self.bash_complete(
-@@ -683,7 +683,7 @@ class CompletionTests(unittest.TestCase):
+@@ -688,7 +688,7 @@ class CompletionTests(unittest.TestCase):
          cases = (
              (
                  "splash ",
--                sorted(("serve", "claude", "codex", "opencode", "hermes", "pi")),
-+                sorted(("serve", "claude", "codex", "opencode", "hermes", "pi", "dsh")),
+-                sorted("serve list remove claude codex opencode hermes pi".split()),
++                sorted("serve list remove claude codex opencode hermes pi dsh".split()),
              ),
              ("splash co", ["codex"]),
              ("splash serve --model ", models),
-@@ -706,7 +706,7 @@ class CompletionTests(unittest.TestCase):
+@@ -710,7 +710,7 @@ class CompletionTests(unittest.TestCase):
              ("splash opencode serve --model ", []),
              *(
                  (f"splash {agent} --model ", [])
@@ -4145,7 +4190,7 @@ index c3a40bc..a8a318e 100644
          "LSApplicationCategoryType": "public.app-category.developer-tools",
          "NSHighResolutionCapable": True,
 diff --git a/install/clients.py b/install/clients.py
-index cf7b800..72899b7 100644
+index 5132ba8..db5b2ca 100644
 --- a/install/clients.py
 +++ b/install/clients.py
 @@ -22,6 +22,7 @@ INSTALL_URLS = {
@@ -4156,7 +4201,7 @@ index cf7b800..72899b7 100644
  }
  # The output of one response for OpenCode, Pi and Hermes, as Qwen recommends for most
  # queries; in a smaller window, at most a quarter of it (_Server.response_tokens).
-@@ -163,6 +164,8 @@ def command(
+@@ -164,6 +165,8 @@ def command(
              argv = _hermes(path, server, environment, client_args, hermes_profile)
          case "pi":
              argv = _pi(path, server, environment, client_args)
@@ -4165,7 +4210,7 @@ index cf7b800..72899b7 100644
          case _:
              raise ClientError(f"Unknown coding client: {name}")
      _reach_loopback_directly(environment)
-@@ -510,6 +513,141 @@ def _write_pi_provider(path, provider, server, environment):
+@@ -512,6 +515,141 @@ def _write_pi_provider(path, provider, server, environment):
          _replace_file(path, json.dumps(config, indent=2) + "\n")
  
  
@@ -4308,45 +4353,45 @@ index cf7b800..72899b7 100644
  def _locked(directory):
      """Hold the exclusive lock of directory, which the launchers take to
 diff --git a/install/completions/_splash b/install/completions/_splash
-index b7683e2..cb5d650 100644
+index 3d83d54..10bb165 100644
 --- a/install/completions/_splash
 +++ b/install/completions/_splash
 @@ -7,7 +7,7 @@ _splash() {
      local word helper
      local -a models
      if (( CURRENT == 2 )); then
--        compadd -- serve claude codex opencode hermes pi
-+        compadd -- serve claude codex opencode hermes pi dsh
+-        compadd -- serve list remove claude codex opencode hermes pi
++        compadd -- serve list remove claude codex opencode hermes pi dsh
          return
      fi
      [[ $words[2] == serve ]] || return 0
 diff --git a/install/completions/splash.bash b/install/completions/splash.bash
-index 635b2d9..d0d11d0 100644
+index dbb1cc4..af8bde8 100644
 --- a/install/completions/splash.bash
 +++ b/install/completions/splash.bash
 @@ -11,7 +11,7 @@ _splash() {
      cur=${COMP_WORDS[COMP_CWORD]}
      prev=${COMP_WORDS[COMP_CWORD-1]}
      if [[ $COMP_CWORD -eq 1 ]]; then
--        COMPREPLY=($(compgen -W 'serve claude codex opencode hermes pi' -- "$cur"))
-+        COMPREPLY=($(compgen -W 'serve claude codex opencode hermes pi dsh' -- "$cur"))
+-        COMPREPLY=($(compgen -W 'serve list remove claude codex opencode hermes pi' -- "$cur"))
++        COMPREPLY=($(compgen -W 'serve list remove claude codex opencode hermes pi dsh' -- "$cur"))
          return 0
      fi
      [[ ${COMP_WORDS[1]} == serve ]] || return 0
 diff --git a/install/completions/splash.fish b/install/completions/splash.fish
-index 61d17ff..6f83b55 100644
+index 361383b..ba5ad8f 100644
 --- a/install/completions/splash.fish
 +++ b/install/completions/splash.fish
 @@ -24,6 +24,6 @@ function __splash_local_file_value
  end
  
  complete -c splash -f
--complete -c splash -n 'test (count (commandline -opc)) -eq 1' -a 'serve claude codex opencode hermes pi'
-+complete -c splash -n 'test (count (commandline -opc)) -eq 1' -a 'serve claude codex opencode hermes pi dsh'
+-complete -c splash -n 'test (count (commandline -opc)) -eq 1' -a 'serve list remove claude codex opencode hermes pi'
++complete -c splash -n 'test (count (commandline -opc)) -eq 1' -a 'serve list remove claude codex opencode hermes pi dsh'
  complete -c splash -n __splash_model_value -l model -x -a '(__splash_models)'
  complete -c splash -n __splash_local_file_value -F
 diff --git a/server/chat.html b/server/chat.html
-index c24aedc..e65aa34 100644
+index a285baa..4aa5040 100644
 --- a/server/chat.html
 +++ b/server/chat.html
 @@ -1,5 +1,5 @@
@@ -4452,12 +4497,12 @@ index c24aedc..e65aa34 100644
 -      ['', auto ? `Auto (${auto})` : 'Auto'],
 +      ['', auto ? `自动（${auto}）` : '自动'],
        ...[...reasoning.efforts].reverse().map(value => [value, effortTitle(value)]),
--      ['none', 'Off'],
-+      ['none', '关闭'],
+-      ...(reasoning.off === false ? [] : [['none', 'Off']]),
++      ...(reasoning.off === false ? [] : [['none', '关闭']]),
      ];
      effort.replaceChildren(...choices.map(([value, title]) => {
        const option = document.createElement('option');
-@@ -595,17 +595,17 @@
+@@ -597,17 +597,17 @@
          document.body.append(field);
          try {
            field.select();
@@ -4478,7 +4523,7 @@ index c24aedc..e65aa34 100644
      }
      button.title = status;
      button.setAttribute('aria-label', status);
-@@ -657,12 +657,12 @@
+@@ -659,12 +659,12 @@
      renderMarkdown(content, message.content || '');
      content.addEventListener('click', event => {
        const button = event.target.closest('.copy-code');
@@ -4493,7 +4538,7 @@ index c24aedc..e65aa34 100644
      const stats = document.createElement('div');
      stats.className = 'stats';
      // Why the reply is not whole, or how fast it came.
-@@ -672,11 +672,11 @@
+@@ -674,11 +674,11 @@
      copy.type = 'button';
      copy.className = 'copy-markdown';
      copy.innerHTML = copyIcons.copy;
@@ -4508,7 +4553,7 @@ index c24aedc..e65aa34 100644
      const footer = document.createElement('div');
      footer.className = 'message-footer';
      footer.hidden = stats.hidden && copy.hidden;
-@@ -702,7 +702,7 @@
+@@ -704,7 +704,7 @@
          images.forEach(url => {
            const image = document.createElement('img');
            image.src = url;
@@ -4517,7 +4562,7 @@ index c24aedc..e65aa34 100644
            gallery.append(image);
          });
          files.forEach(name => gallery.append(fileChip('user-file', name, 'PDF')));
-@@ -719,7 +719,7 @@
+@@ -721,7 +721,7 @@
      if (!messages.length) {
        const empty = document.createElement('div');
        empty.id = 'empty';
@@ -4526,7 +4571,7 @@ index c24aedc..e65aa34 100644
        chat.append(empty);
      } else messages.forEach(message => addMessage(message));
      scrollToLatest();
-@@ -740,8 +740,8 @@
+@@ -742,8 +742,8 @@
        const remove = document.createElement('button');
        remove.type = 'button';
        remove.className = 'recent-delete';
@@ -4537,7 +4582,7 @@ index c24aedc..e65aa34 100644
        remove.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>';
        remove.disabled = Boolean(controller);
        remove.addEventListener('click', () => deleteChat(conversation.id));
-@@ -753,7 +753,7 @@
+@@ -755,7 +755,7 @@
    function deleteChat(id) {
      if (controller) return;
      const conversation = conversations.find(item => item.id === id);
@@ -4546,7 +4591,7 @@ index c24aedc..e65aa34 100644
      storageSet(deletedKey, id);
      dropChat(id);
      save();
-@@ -832,10 +832,10 @@
+@@ -834,10 +834,10 @@
        const pdf = attachment.type === 'application/pdf';
        const item = document.createElement('div');
        item.className = pdf ? 'attachment pdf' : 'attachment';
@@ -4560,7 +4605,7 @@ index c24aedc..e65aa34 100644
        let preview;
        if (pdf) {
          preview = fileChip('attachment-file', name, status ?? size(attachment.bytes), Boolean(status));
-@@ -846,7 +846,7 @@
+@@ -848,7 +848,7 @@
        } else {
          preview = document.createElement('span');
          preview.className = `attachment-status${status ? ' error' : ''}`;
@@ -4569,7 +4614,7 @@ index c24aedc..e65aa34 100644
          preview.setAttribute('role', 'status');
        }
        const remove = document.createElement('button');
-@@ -923,7 +923,7 @@
+@@ -925,7 +925,7 @@
  
    function setRunning(running) {
      send.textContent = running ? '\u25a0' : '\u2191';
@@ -4578,7 +4623,7 @@ index c24aedc..e65aa34 100644
      effort.disabled = running;
      attach.disabled = running;
      $('#new-chat').disabled = running;
-@@ -992,7 +992,7 @@
+@@ -994,7 +994,7 @@
      const keep = () => {
        messages.push(assistant);
        box.replaceWith(assistantBox(assistant));
@@ -4587,7 +4632,7 @@ index c24aedc..e65aa34 100644
      };
      try {
        const response = await fetch('v1/chat/completions', {
-@@ -1016,7 +1016,7 @@
+@@ -1018,7 +1018,7 @@
          if (done) break;
        }
        if (buffer) doneEvent ||= consume(buffer, assistant, box);
